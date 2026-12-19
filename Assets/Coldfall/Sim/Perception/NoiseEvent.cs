@@ -122,5 +122,8 @@ namespace Coldfall.Sim
 
         /// <summary>The player coughing with a chest infection.</summary>
         public const float Cough = 10f;
+
+        /// <summary>A zombie vocalising on entering Alert or Pursue. Docs/04, 4.4.</summary>
+        public const float Vocalisation = 25f;
     }
 }
