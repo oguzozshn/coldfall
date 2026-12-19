@@ -68,6 +68,29 @@ namespace Coldfall.Sim
             _count = 0;
         }
 
+        /// <summary>
+        /// Copies every unexpired event into <paramref name="destination"/> with no managed
+        /// allocation, returning how many were written.
+        /// </summary>
+        public int CopyActive(Unity.Collections.NativeArray<NoiseEvent> destination, double now)
+        {
+            var written = 0;
+            var limit = destination.Length;
+
+            for (var i = 0; i < _count && written < limit; i++)
+            {
+                var candidate = this[i];
+                if (now - candidate.GameTime > RetentionSeconds)
+                {
+                    continue;
+                }
+
+                destination[written++] = candidate;
+            }
+
+            return written;
+        }
+
         /// <summary>The event at an index, newest last. Index must be below <see cref="Count"/>.</summary>
         public NoiseEvent this[int index]
         {
