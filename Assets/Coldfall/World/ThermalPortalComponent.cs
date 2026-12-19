@@ -24,11 +24,34 @@ namespace Coldfall.World
 
         [SerializeField] private PortalState state = PortalState.Closed;
 
+        private readonly PortalBarricade _barricade = new PortalBarricade();
+
+        /// <summary>Plank barricade state attached to this opening.</summary>
+        public PortalBarricade Barricade => _barricade;
+
         /// <summary>Current state. Setting it takes effect on the next world tick.</summary>
         public PortalState State
         {
             get => state;
             set => state = value;
+        }
+
+        /// <summary>Nails a plank onto this opening, raising thermal protection and emitting work noise.</summary>
+        public bool TryBoardUp()
+        {
+            var noise = NoiseWorld.Current;
+            var clock = SimClockHost.Current;
+            var pos = new Unity.Mathematics.float3(transform.position.x, transform.position.y, transform.position.z);
+            return _barricade.TryAddPlank(ref state, pos, clock?.ElapsedGameSeconds ?? 0d, noise?.Buffer);
+        }
+
+        /// <summary>Applies zombie clawing/pounding damage to a boarded portal.</summary>
+        public bool DamageBarricade(float damage)
+        {
+            var noise = NoiseWorld.Current;
+            var clock = SimClockHost.Current;
+            var pos = new Unity.Mathematics.float3(transform.position.x, transform.position.y, transform.position.z);
+            return _barricade.ApplyZombieAttack(damage, ref state, pos, clock?.ElapsedGameSeconds ?? 0d, noise?.Buffer);
         }
 
         /// <summary>Opening area in square metres.</summary>

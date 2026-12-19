@@ -23,6 +23,8 @@ namespace Coldfall.Player
 
         private FirstPersonController _controller;
         private SimClock _clock;
+        private float _footstepTimer;
+        private int _currentBuildingId;
 
         /// <summary>The character's core temperature.</summary>
         public CoreTemperature Core { get; } = new CoreTemperature();
@@ -35,6 +37,12 @@ namespace Coldfall.Player
 
         /// <summary>Active illnesses.</summary>
         public Illnesses Illnesses { get; } = new Illnesses();
+
+        /// <summary>Short-horizon melee, shove and sprint wind.</summary>
+        public CombatStamina Stamina { get; } = new CombatStamina();
+
+        /// <summary>The fungal bite clock and 72-hour antifungal course.</summary>
+        public BiteInfection Bite { get; } = new BiteInfection();
 
         /// <summary>Mean wetness on the feet, which is what gives the character trench foot.</summary>
         public float FeetWetness => ClothingInsulation.ForZone(Garments, BodyZone.Feet).Wetness;
@@ -118,6 +126,43 @@ namespace Coldfall.Player
             }
         }
 
+        private void FixedUpdate()
+        {
+            var dt = Time.fixedDeltaTime;
+            var speed = _controller != null ? _controller.HorizontalSpeed : 0f;
+            var sprinting = speed > 3f && (_controller == null || !_controller.IsCrouching);
+            var ceiling = Body.StaminaCapMultiplier * Illnesses.StaminaMultiplier * Bite.StaminaCapMultiplier;
+            var bulk = ClothingInsulation.TotalBulk(Garments);
+
+            Stamina.Step(dt, sprinting, ceiling, Needs.IsDehydrated, bulk);
+            StepFootstepNoise(dt, speed, sprinting);
+        }
+
+        private void StepFootstepNoise(float dt, float speed, bool sprinting)
+        {
+            var noise = NoiseWorld.Current;
+            if (noise == null || speed < 0.25f)
+            {
+                _footstepTimer = 0f;
+                return;
+            }
+
+            var interval = sprinting ? 0.34f : 0.56f;
+            _footstepTimer += dt;
+            if (_footstepTimer < interval)
+            {
+                return;
+            }
+
+            _footstepTimer -= interval;
+            var crouching = _controller != null && _controller.IsCrouching;
+            var radius = crouching
+                ? NoiseRadius.CrouchWalk
+                : sprinting ? NoiseRadius.Sprint : NoiseRadius.Walk;
+
+            noise.Emit(transform.position, radius, NoiseType.Footstep);
+        }
+
         private void Subscribe(SimClock clock)
         {
             if (clock == null || _clock != null)
@@ -158,11 +203,13 @@ namespace Coldfall.Player
             {
                 var room = thermal.RoomAt(position);
                 IsIndoors = room != null;
+                _currentBuildingId = room != null ? room.GetInstanceID() : 0;
                 AmbientCelsius = room != null ? room.Celsius : thermal.OutdoorCelsius;
             }
             else
             {
                 IsIndoors = false;
+                _currentBuildingId = 0;
                 AmbientCelsius = weather?.AmbientCelsius ?? 8f;
             }
 
@@ -212,7 +259,18 @@ namespace Coldfall.Player
             // tells the player a number; they simply find the hill harder than it was.
             if (_controller != null)
             {
-                _controller.SpeedMultiplier = Body.MovementMultiplier;
+                _controller.SpeedMultiplier = Body.MovementMultiplier * (Bite.CanRun ? 1f : 0.45f);
+            }
+
+            var noise = NoiseWorld.Current;
+            if (noise != null)
+            {
+                noise.DepositScent(transform.position, baseAmount: 0.18f, bleedPerHour: Body.BleedPerHour);
+
+                if (Stamina.IsGasping)
+                {
+                    noise.Emit(transform.position, 6f * Body.BreathingNoiseMultiplier, NoiseType.Body);
+                }
             }
         }
 
@@ -220,6 +278,26 @@ namespace Coldfall.Player
         {
             Body.Step(gameSeconds, FeetWetness);
             Illnesses.Step(gameSeconds, Core.Celsius, MeanWetness);
+
+            // Docs/03, 3.10 and M1 criterion 5: a chest infection turns the character's own body
+            // into a discrete 10 m noise event they cannot hold in.
+            if (Illnesses.CoughedThisTick)
+            {
+                NoiseWorld.Current?.Emit(transform.position, IllnessTable.CoughNoiseRadius, NoiseType.Body);
+            }
+
+            Bite.Step(gameSeconds, new AntifungalMonitorContext
+            {
+                IsIndoors = IsIndoors,
+                BuildingId = _currentBuildingId,
+                IsSprinting = Activity == ActivityLevel.Hard,
+                IsFighting = false,
+                IsChopping = false,
+                IsAsleep = false,
+                HydrationPercent = Needs.HydrationPercent,
+                Calories = Needs.Calories,
+                CoreCelsius = Core.Celsius + Bite.FeverCelsiusOffset,
+            }, Illnesses);
 
             // A wound left dirty long enough stops being a wound and becomes an illness.
             if (Body.HasFever && !Illnesses.Has(IllnessKind.WoundInfection))

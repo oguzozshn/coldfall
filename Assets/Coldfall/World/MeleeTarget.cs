@@ -1,3 +1,5 @@
+using System;
+using Coldfall.Sim;
 using UnityEngine;
 
 namespace Coldfall.World
@@ -11,12 +13,16 @@ namespace Coldfall.World
     /// every wall, doorframe and step is automatically scenery.
     /// </para>
     /// <para>
-    /// A placeholder for the zombie hit zones of M2. It keeps no health and resolves no damage;
-    /// it only reports that it was struck and shows it, because M0 is about feel.
+    /// In M2, zombie hit-zone colliders also carry a <see cref="ZombieHitZone"/> and listen to
+    /// <see cref="Struck"/> and <see cref="Shoved"/>, keeping <c>Coldfall.Player</c> and
+    /// <c>Coldfall.Agents</c> completely decoupled.
     /// </para>
     /// </summary>
     public sealed class MeleeTarget : MonoBehaviour
     {
+        [Tooltip("Which anatomical hit zone this collider represents on an agent.")]
+        [SerializeField] private ZombieHitZone hitZone = ZombieHitZone.Torso;
+
         [Tooltip("How long the struck colour lasts, in seconds.")]
         [SerializeField] private float flashDuration = 0.35f;
 
@@ -28,8 +34,24 @@ namespace Coldfall.World
         private Color _restColour;
         private float _flashRemaining;
 
+        /// <summary>Anatomical hit zone represented by this target.</summary>
+        public ZombieHitZone HitZone
+        {
+            get => hitZone;
+            set => hitZone = value;
+        }
+
         /// <summary>Number of clean hits this target has taken since the scene loaded.</summary>
         public int HitCount { get; private set; }
+
+        /// <summary>Number of shoves landed on this target.</summary>
+        public int ShoveCount { get; private set; }
+
+        /// <summary>Raised when a melee swing lands cleanly: (charge01, hitZone, contactPoint).</summary>
+        public event Action<float, ZombieHitZone, Vector3> Struck;
+
+        /// <summary>Raised when the player shoves this target.</summary>
+        public event Action<Vector3> Shoved;
 
         private void Awake()
         {
@@ -57,6 +79,19 @@ namespace Coldfall.World
             HitCount++;
             _flashRemaining = flashDuration;
             Apply(Color.Lerp(_restColour, struckColour, Mathf.Clamp01(0.35f + charge * 0.65f)));
+            Struck?.Invoke(charge, hitZone, point);
+        }
+
+        /// <summary>
+        /// Called when the player shoves this target: creates distance, staggers or knocks down,
+        /// and interrupts grapple attempts without dealing damage (docs/04, 4.7).
+        /// </summary>
+        public void ReceiveShove(Vector3 point)
+        {
+            ShoveCount++;
+            _flashRemaining = flashDuration * 0.6f;
+            Apply(Color.Lerp(_restColour, struckColour, 0.25f));
+            Shoved?.Invoke(point);
         }
 
         private void Update()

@@ -97,8 +97,12 @@ namespace Coldfall.Player
         [Header("Feedback")]
         [SerializeField] private float cleanHitPunch = 2.4f;
         [SerializeField] private float clipPunch = 6.5f;
+        [SerializeField] private float shoveReach = 1.45f;
+        [SerializeField] private float shoveRadius = 0.42f;
+        [SerializeField] private float shoveCooldown = 0.45f;
 
         private IPlayerInput _input;
+        private SurvivalCharacter _survival;
         private ConditionCardView _card;
         private HandsView _hands;
         private SwingState _state = SwingState.Ready;
@@ -106,6 +110,7 @@ namespace Coldfall.Player
         private float _swingElapsed;
         private float _swingDuration;
         private float _recoveryRemaining;
+        private float _shoveCooldownRemaining;
         private float _committedCharge;
         private Vector3 _previousHilt;
         private Vector3 _previousTip;
@@ -132,6 +137,7 @@ namespace Coldfall.Player
         {
             _input ??= new DeviceInput();
             controller ??= GetComponent<FirstPersonController>();
+            _survival = GetComponent<SurvivalCharacter>();
             _card = GetComponent<ConditionCardView>();
             _hands = GetComponent<HandsView>();
 
@@ -148,6 +154,21 @@ namespace Coldfall.Player
                 return;
             }
 
+            if (_shoveCooldownRemaining > 0f)
+            {
+                _shoveCooldownRemaining -= Time.deltaTime;
+            }
+
+            if (_input.ShovePressed && _shoveCooldownRemaining <= 0f && !IsBlocked())
+            {
+                TryShove();
+            }
+
+            var bulk = _survival != null
+                ? Sim.ClothingInsulation.TotalBulk(_survival.Garments)
+                : 0f;
+            var effectiveChargeTime = Mathf.Max(0.05f, fullChargeTime * (1f + bulk * 0.25f));
+
             switch (_state)
             {
                 case SwingState.Ready:
@@ -160,7 +181,7 @@ namespace Coldfall.Player
                     break;
 
                 case SwingState.Charging:
-                    _charge = Mathf.Clamp01(_charge + Time.deltaTime / Mathf.Max(0.01f, fullChargeTime));
+                    _charge = Mathf.Clamp01(_charge + Time.deltaTime / effectiveChargeTime);
 
                     if (IsBlocked())
                     {
@@ -220,13 +241,59 @@ namespace Coldfall.Player
 
         private void BeginSwing()
         {
-            _committedCharge = Mathf.Max(minimumCharge, _charge);
+            var staminaScale = 1f;
+            if (_survival != null)
+            {
+                var bulk = Sim.ClothingInsulation.TotalBulk(_survival.Garments);
+                staminaScale = _survival.Stamina.SpendSwing(16f, _charge, bulk);
+            }
+
+            _committedCharge = Mathf.Max(minimumCharge, _charge) * staminaScale;
             _swingDuration = Mathf.Lerp(swingTimeAtMinCharge, swingTimeAtFullCharge, _committedCharge);
             _swingElapsed = 0f;
             _charge = 0f;
             _hasPreviousBlade = false;
             LastSwingClipped = false;
             _state = SwingState.Swinging;
+        }
+
+        private void TryShove()
+        {
+            if (_survival != null && !_survival.Stamina.TrySpendShove())
+            {
+                return;
+            }
+
+            _shoveCooldownRemaining = shoveCooldown;
+            _state = SwingState.Ready;
+            _charge = 0f;
+
+            var origin = weapon.parent != null ? weapon.parent.position : transform.position + Vector3.up * 1.5f;
+            var forward = weapon.parent != null ? weapon.parent.forward : transform.forward;
+            var end = origin + forward * shoveReach;
+
+            var count = Physics.OverlapCapsuleNonAlloc(
+                origin, end, shoveRadius, _overlapBuffer, hittableLayers, QueryTriggerInteraction.Ignore);
+
+            for (var i = 0; i < count; i++)
+            {
+                var col = _overlapBuffer[i];
+                if (col == null || col.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+
+                var target = col.GetComponentInParent<MeleeTarget>();
+                if (target != null)
+                {
+                    target.ReceiveShove(origin);
+                    controller?.AddViewPunch(1.8f, 0f);
+                    NoiseWorld.Current?.Emit(end, Sim.NoiseRadius.MeleeOnFlesh * 0.5f, Sim.NoiseType.Impact);
+                    return;
+                }
+            }
+
+            controller?.AddViewPunch(0.9f, 0f);
         }
 
         /// <summary>
@@ -298,6 +365,7 @@ namespace Coldfall.Player
                 {
                     var point = collider.ClosestPoint(tip);
                     target.ReceiveHit(_committedCharge, point);
+                    NoiseWorld.Current?.Emit(point, Sim.NoiseRadius.MeleeOnFlesh, Sim.NoiseType.Impact);
                     controller?.AddViewPunch(cleanHitPunch * _committedCharge, -cleanHitPunch * 0.4f * _committedCharge);
                     EndSwing(recoveryAfterHit);
                     return true;
@@ -314,6 +382,7 @@ namespace Coldfall.Player
             // Clipped the world. Cancel hard: the swing is spent, the view is kicked the other
             // way, and the recovery is the longest in the class.
             LastSwingClipped = true;
+            NoiseWorld.Current?.Emit(scenery.ClosestPoint(tip), Sim.NoiseRadius.MeleeOnHard, Sim.NoiseType.Impact);
             controller?.AddViewPunch(-clipPunch * _committedCharge, clipPunch * 0.6f * _committedCharge);
             EndSwing(recoveryAfterClip);
             return true;

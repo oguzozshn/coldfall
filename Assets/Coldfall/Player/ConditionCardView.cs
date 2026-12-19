@@ -64,13 +64,26 @@ namespace Coldfall.Player
             {
                 _report = ConditionCard.Build(
                     _character.Core, _character.Needs, _character.Garments, SimClockHost.Current,
-                    _character.Body, _character.Illnesses);
+                    _character.Body, _character.Illnesses, _character.Bite);
+                _character.Bite.AcknowledgeBiteNotification();
                 _refreshTimer = 1f;
             }
         }
 
         private void OnGUI()
         {
+            if (_character != null && _character.Bite.HasUnacknowledgedBiteNotification)
+            {
+                BuildStyles();
+                var banner = new Rect((Screen.width - 360f) * 0.5f, 36f, 360f, 38f);
+                GUI.color = new Color(0.42f, 0.11f, 0.09f, 0.92f);
+                GUI.DrawTexture(banner, Texture2D.whiteTexture);
+                GUI.color = new Color(0.92f, 0.88f, 0.82f, 1f);
+                GUI.Label(new Rect(banner.x + 16f, banner.y + 8f, banner.width - 32f, 24f),
+                    "YOU HAVE BEEN BITTEN", _warningStyle);
+                GUI.color = Color.white;
+            }
+
             if (_report == null || _raised <= 0.01f)
             {
                 return;

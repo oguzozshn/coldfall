@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using Coldfall.Agents;
 using Coldfall.Player;
 using Coldfall.Sim;
 using Coldfall.World;
@@ -55,6 +56,7 @@ namespace Coldfall.Editor.Setup
             CreateMeleeTargets(prop);
             CreateSimClockHost();
             CreateThermalVolumes();
+            CreateGreyboxZombies(prop);
             CreatePlayer(prop);
 
             EditorSceneManager.MarkSceneDirty(scene);
@@ -233,6 +235,46 @@ namespace Coldfall.Editor.Setup
             host.AddComponent<SimClockHost>();
             host.AddComponent<WeatherHost>();
             host.AddComponent<ThermalWorld>();
+            host.AddComponent<NoiseWorld>();
+        }
+
+        /// <summary>
+        /// Places dormant walkers out of initial sight lines (behind the house and beyond the far
+        /// wall) with separate head, torso and leg hit zones so wall-attenuated hearing, cascade
+        /// vocalisations, shoves and headshots can be exercised immediately in play mode.
+        /// </summary>
+        private static void CreateGreyboxZombies(Material material)
+        {
+            var root = new GameObject("Zombies");
+            SpawnGreyboxZombie(root, "Zombie_BackYard", new Vector3(0f, 0.1f, -22f), ZombieVariantKind.Walker, 101u, material);
+            SpawnGreyboxZombie(root, "Zombie_Neighbour", new Vector3(12f, 0.1f, -25f), ZombieVariantKind.Walker, 102u, material);
+        }
+
+        private static void SpawnGreyboxZombie(
+            GameObject root, string name, Vector3 position, ZombieVariantKind kind, uint seed, Material material)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(root.transform, worldPositionStays: true);
+            go.transform.position = position;
+
+            var cc = go.AddComponent<CharacterController>();
+            cc.radius = 0.32f;
+            cc.height = 1.8f;
+            cc.center = Vector3.up * 0.9f;
+
+            var legs = Box("LegsZone", position + Vector3.up * 0.42f, new Vector3(0.42f, 0.84f, 0.32f), material);
+            legs.transform.SetParent(go.transform, worldPositionStays: true);
+            legs.AddComponent<MeleeTarget>().HitZone = ZombieHitZone.Limb;
+
+            var torso = Box("TorsoZone", position + Vector3.up * 1.15f, new Vector3(0.48f, 0.62f, 0.34f), material);
+            torso.transform.SetParent(go.transform, worldPositionStays: true);
+            torso.AddComponent<MeleeTarget>().HitZone = ZombieHitZone.Torso;
+
+            var head = Box("HeadZone", position + Vector3.up * 1.64f, new Vector3(0.28f, 0.30f, 0.28f), material);
+            head.transform.SetParent(go.transform, worldPositionStays: true);
+            head.AddComponent<MeleeTarget>().HitZone = ZombieHitZone.Head;
+
+            go.AddComponent<ZombieAgent>().Configure(kind, seed);
         }
 
         /// <summary>
