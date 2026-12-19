@@ -42,6 +42,14 @@ namespace Coldfall.Sim
             CoreTemperature core, SurvivalNeeds needs, IReadOnlyList<Garment> garments,
             SimClock clock, Body body, Illnesses illnesses)
         {
+            return Build(core, needs, garments, clock, body, illnesses, bite: null);
+        }
+
+        /// <summary>Builds the card including wounds, illness and any fungal bite course.</summary>
+        public static ConditionReport Build(
+            CoreTemperature core, SurvivalNeeds needs, IReadOnlyList<Garment> garments,
+            SimClock clock, Body body, Illnesses illnesses, BiteInfection bite)
+        {
             var report = new ConditionReport
             {
                 Timestamp = Timestamp(clock),
@@ -92,6 +100,7 @@ namespace Coldfall.Sim
             AddWetZone(report, garments, BodyZone.Feet, "Feet");
 
             AddIllnesses(report, illnesses);
+            AddBite(report, bite);
 
             report.Needs.Add(new ConditionLine(
                 "Hunger", new[] { HungerWord(needs.Calories) }, needs.IsStarving));
@@ -100,7 +109,7 @@ namespace Coldfall.Sim
             report.Needs.Add(new ConditionLine(
                 "Rest", new[] { restWord }, needs.FatiguePercent >= 80f));
 
-            report.MostUrgent = MostUrgent(core, needs, body, illnesses);
+            report.MostUrgent = MostUrgent(core, needs, body, illnesses, bite);
             return report;
         }
 
@@ -114,7 +123,7 @@ namespace Coldfall.Sim
         /// </summary>
         public static string MostUrgent(CoreTemperature core, SurvivalNeeds needs)
         {
-            return MostUrgent(core, needs, body: null, illnesses: null);
+            return MostUrgent(core, needs, body: null, illnesses: null, bite: null);
         }
 
         /// <summary>
@@ -127,6 +136,13 @@ namespace Coldfall.Sim
         /// </summary>
         public static string MostUrgent(
             CoreTemperature core, SurvivalNeeds needs, Body body, Illnesses illnesses)
+        {
+            return MostUrgent(core, needs, body, illnesses, bite: null);
+        }
+
+        /// <summary>The most pressing problem including an active bite or antifungal course.</summary>
+        public static string MostUrgent(
+            CoreTemperature core, SurvivalNeeds needs, Body body, Illnesses illnesses, BiteInfection bite)
         {
             if (body != null && body.BleedPerHour > 0f)
             {
@@ -143,12 +159,52 @@ namespace Coldfall.Sim
                 }
             }
 
+            if (bite != null && bite.IsInfected)
+            {
+                return bite.CourseState switch
+                {
+                    AntifungalCourseState.Active => "resting through the antifungal course",
+                    AntifungalCourseState.Failed => "the antifungal course failed",
+                    _ => "infected by the bite",
+                };
+            }
+
             if (illnesses != null && illnesses.Has(IllnessKind.FungalInfection))
             {
                 return "infected by the bite";
             }
 
             return MostUrgentWithoutInjury(core, needs);
+        }
+
+        private static void AddBite(ConditionReport report, BiteInfection bite)
+        {
+            if (bite == null || !bite.IsInfected)
+            {
+                return;
+            }
+
+            var stageWord = bite.Stage switch
+            {
+                FungalBiteStage.Incubation => "fresh bite, no fever yet",
+                FungalBiteStage.Fever => "burning up from the bite",
+                FungalBiteStage.Weakness => "limbs heavy, vision swimming",
+                FungalBiteStage.Collapse => "collapsing from the infection",
+                FungalBiteStage.Death => "gone",
+                _ => "infected",
+            };
+
+            var courseWord = bite.CourseState switch
+            {
+                AntifungalCourseState.Active => "on the medicine, must stay indoors and rest",
+                AntifungalCourseState.Failed => "treatment ruined",
+                _ => "untreated",
+            };
+
+            report.Body.Add(new ConditionLine(
+                "Bite",
+                new[] { stageWord, courseWord },
+                bite.CourseState != AntifungalCourseState.Active));
         }
 
         private static string MostUrgentWithoutInjury(CoreTemperature core, SurvivalNeeds needs)

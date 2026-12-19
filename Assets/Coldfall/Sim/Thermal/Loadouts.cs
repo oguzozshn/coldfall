@@ -102,5 +102,47 @@ namespace Coldfall.Sim
                 },
             };
         }
+
+        /// <summary>
+        /// The third archetypal set of docs/03, 3.7: thick sleeves and leather for bite
+        /// resistance at low bulk, trading away winter warmth and rain protection.
+        /// </summary>
+        public static List<Garment> FightKit()
+        {
+            return new List<Garment>
+            {
+                new Garment
+                {
+                    Name = "heavy canvas shirt", Slot = GarmentSlot.TorsoBase,
+                    Coverage = BodyZone.Torso | BodyZone.Arms,
+                    Insulation = 0.14f, Bulk = 0.08f, BiteResistance = 0.25f,
+                },
+                new Garment
+                {
+                    Name = "leather work jacket", Slot = GarmentSlot.TorsoOuter,
+                    Coverage = BodyZone.Torso | BodyZone.Arms,
+                    Insulation = 0.20f, Windproofing = 0.55f, Waterproofing = 0.25f,
+                    Bulk = 0.16f, BiteResistance = 0.55f,
+                },
+                new Garment
+                {
+                    Name = "leather work gloves", Slot = GarmentSlot.Hands,
+                    Coverage = BodyZone.Hands,
+                    Insulation = 0.12f, Windproofing = 0.40f, Bulk = 0.08f, BiteResistance = 0.45f,
+                },
+                new Garment
+                {
+                    Name = "heavy denim trousers", Slot = GarmentSlot.Legs,
+                    Coverage = BodyZone.Legs,
+                    Insulation = 0.16f, Bulk = 0.10f, BiteResistance = 0.35f,
+                },
+                new Garment
+                {
+                    Name = "work boots", Slot = GarmentSlot.Feet,
+                    Coverage = BodyZone.Feet,
+                    Insulation = 0.16f, Waterproofing = 0.45f, Bulk = 0.10f, BiteResistance = 0.40f,
+                },
+            };
+        }
     }
 }

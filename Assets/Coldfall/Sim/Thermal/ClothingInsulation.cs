@@ -104,6 +104,58 @@ namespace Coldfall.Sim
             return bulk;
         }
 
+        /// <summary>Hard ceiling on combined bite resistance. Docs/03, 3.7.</summary>
+        public const float MaxBiteResistance = 0.80f;
+
+        /// <summary>
+        /// Combined chance (0 to <see cref="MaxBiteResistance"/>) that clothing covering
+        /// <paramref name="part"/> downgrades a bite into a scratch, scaled by garment condition.
+        /// </summary>
+        public static float BiteResistanceFor(IEnumerable<Garment> garments, BodyPart part)
+        {
+            if (garments == null)
+            {
+                return 0f;
+            }
+
+            var zone = ZoneForPart(part);
+            var breakthrough = 1f;
+
+            foreach (var garment in garments)
+            {
+                if (garment == null || !garment.Covers(zone))
+                {
+                    continue;
+                }
+
+                var effective = Clamp01(garment.BiteResistance) * Clamp01(garment.Condition);
+                if (effective > MaxBiteResistance)
+                {
+                    effective = MaxBiteResistance;
+                }
+
+                breakthrough *= 1f - effective;
+            }
+
+            var resistance = 1f - breakthrough;
+            return resistance > MaxBiteResistance ? MaxBiteResistance : resistance;
+        }
+
+        /// <summary>Maps an anatomical <see cref="BodyPart"/> onto its clothing <see cref="BodyZone"/>.</summary>
+        public static BodyZone ZoneForPart(BodyPart part)
+        {
+            return part switch
+            {
+                BodyPart.Head => BodyZone.Head,
+                BodyPart.Torso => BodyZone.Torso,
+                BodyPart.LeftArm => BodyZone.Arms,
+                BodyPart.RightArm => BodyZone.Arms,
+                BodyPart.LeftLeg => BodyZone.Legs,
+                BodyPart.RightLeg => BodyZone.Legs,
+                _ => BodyZone.Torso,
+            };
+        }
+
         private static float Clamp01(float value)
         {
             if (value < 0f)
