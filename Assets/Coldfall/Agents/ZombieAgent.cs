@@ -32,11 +32,10 @@ namespace Coldfall.Agents
 
         private CharacterController _controller;
         private readonly List<MeleeTarget> _hitTargets = new List<MeleeTarget>();
-        private readonly PerceptionListener[] _singleListener = new PerceptionListener[1];
-        private readonly HeardStimulus[] _singleStimulus = new HeardStimulus[1];
 
         private float _verticalVelocity;
         private uint _stepCounter;
+        private static int _lastBatchPhysicsFrame = -1;
 
         /// <summary>Pure simulation state machine for this zombie.</summary>
         public ZombieBrain Brain { get; private set; }
@@ -122,24 +121,14 @@ namespace Coldfall.Agents
             var weatherState = weather != null ? weather.Current : WeatherState.Overcast;
 
             var heard = default(HeardStimulus);
-            if (noiseWorld != null && noiseWorld.Buffer.Count > 0)
+            if (noiseWorld != null && noiseWorld.BatchPerception != null && noiseWorld.Buffer.Count > 0)
             {
-                _singleListener[0] = new PerceptionListener
+                RunSharedBatchIfNeeded(noiseWorld, weatherState, now);
+                var slot = ActiveList.IndexOf(this);
+                if (slot >= 0 && slot < noiseWorld.BatchPerception.MaxAgents)
                 {
-                    Position = pos3,
-                    HearingMultiplier = Brain.EffectiveHearingMultiplier,
-                    RandomSeed = Brain.Seed ^ (_stepCounter * 0x9E3779B9u),
-                };
-
-                ZombiePerception.Step(
-                    noiseWorld.Buffer,
-                    _singleListener,
-                    noiseWorld.Walls,
-                    WeatherTable.HearingModifier(weatherState),
-                    now,
-                    _singleStimulus);
-
-                heard = _singleStimulus[0];
+                    heard = noiseWorld.BatchPerception.GetResult(slot);
+                }
             }
 
             var scent = noiseWorld?.Scent != null && Brain.State == ZombieState.Search
@@ -158,7 +147,49 @@ namespace Coldfall.Agents
                 ScentDirection = scent,
             }, noiseWorld?.Buffer);
 
+            if (Brain.TriggeredAttackThisStep)
+            {
+                if (GrappleWorldRegistry.TryGrabWithinRange(
+                        pos, ZombieBrain.AttackRangeMetres + 0.25f, Brain.Freezing, Brain.IsProne, out var shovedOff)
+                    && shovedOff)
+                {
+                    Brain.ApplyShove();
+                }
+            }
+
             StepLocomotion(dt);
+        }
+
+        private static void RunSharedBatchIfNeeded(NoiseWorld noiseWorld, WeatherState weatherState, double now)
+        {
+            var frame = Time.renderedFrameCount * 8 + Mathf.RoundToInt(Time.fixedTime * 50f);
+            if (_lastBatchPhysicsFrame == frame)
+            {
+                return;
+            }
+
+            _lastBatchPhysicsFrame = frame;
+            var batch = noiseWorld.BatchPerception;
+            var count = Mathf.Min(ActiveList.Count, batch.MaxAgents);
+
+            for (var i = 0; i < count; i++)
+            {
+                var agent = ActiveList[i];
+                if (agent == null || agent.Brain == null)
+                {
+                    batch.SetListener(i, float3.zero, 0f, 1u);
+                    continue;
+                }
+
+                var p = agent.transform.position;
+                batch.SetListener(
+                    i,
+                    new float3(p.x, p.y, p.z),
+                    agent.Brain.EffectiveHearingMultiplier,
+                    agent.Brain.Seed ^ ((uint)frame * 0x9E3779B9u));
+            }
+
+            batch.RunPerception(noiseWorld.Buffer, count, WeatherTable.HearingModifier(weatherState), now);
         }
 
         private void StepLocomotion(float dt)

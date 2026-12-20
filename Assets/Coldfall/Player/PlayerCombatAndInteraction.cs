@@ -1,0 +1,273 @@
+using Coldfall.Sim;
+using Coldfall.World;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Coldfall.Player
+{
+    /// <summary>
+    /// Handles first-person grapple struggles, emergency-exit firearm shots with cold/injury aim
+    /// sway (docs/04-zombies-and-combat.md, 4.7 and 4.8), and the 2.5 m contextual interaction
+    /// prompt for boarding windows and administering antifungal doses (docs/08-audio-and-ui.md, 8.5).
+    /// </summary>
+    [RequireComponent(typeof(SurvivalCharacter))]
+    [RequireComponent(typeof(FirstPersonController))]
+    public sealed class PlayerCombatAndInteraction : MonoBehaviour, IGrabbableTarget
+    {
+        [Header("Contextual interaction (docs/08, 8.5)")]
+        [SerializeField] private Transform viewTransform;
+        [SerializeField] private float interactionReachMetres = 2.5f;
+
+        [Header("Emergency firearm (docs/04, 4.8: rare, single-digit ammo, 320 m noise)")]
+        [SerializeField] private int shotgunShellsRemaining = 2;
+        [SerializeField] private float shotgunDamage = 95f;
+        [SerializeField] private float shotgunEffectiveRange = 28f;
+
+        private SurvivalCharacter _character;
+        private FirstPersonController _controller;
+        private Unity.Mathematics.Random _random = new Unity.Mathematics.Random(0xC01DFA11u);
+        private string _promptLine = string.Empty;
+        private ThermalPortalComponent _hoveredPortal;
+        private AntifungalVialPickup _hoveredVial;
+        private GUIStyle _promptStyle;
+
+        /// <summary>Active grapple encounter state.</summary>
+        public GrappleEncounter Grapple { get; } = new GrappleEncounter();
+
+        /// <summary>Remaining emergency shotgun shells.</summary>
+        public int ShotgunShellsRemaining => shotgunShellsRemaining;
+
+        /// <inheritdoc />
+        public Vector3 Position => transform.position;
+
+        /// <summary>Assigns the camera transform during scene generation.</summary>
+        public void Configure(Transform cameraTransform, int initialShells = 2)
+        {
+            viewTransform = cameraTransform;
+            shotgunShellsRemaining = initialShells;
+        }
+
+        private void Awake()
+        {
+            _character = GetComponent<SurvivalCharacter>();
+            _controller = GetComponent<FirstPersonController>();
+            if (viewTransform == null && Camera.main != null)
+            {
+                viewTransform = Camera.main.transform;
+            }
+        }
+
+        private void OnEnable()
+        {
+            GrappleWorldRegistry.Register(this);
+        }
+
+        private void OnDisable()
+        {
+            GrappleWorldRegistry.Unregister(this);
+        }
+
+        /// <inheritdoc />
+        public bool TryReceiveGrab(ZombieFreezing freezing, bool isProneCrawler, out bool shovedOff)
+        {
+            shovedOff = false;
+            var part = isProneCrawler ? BodyPart.LeftLeg : BodyPart.LeftArm;
+            Grapple.Begin(freezing, part);
+
+            // Sharp close-range view wrench so the grab is unmistakable without a HUD bar.
+            _controller.AddViewPunch(9f, -11f);
+            return true;
+        }
+
+        private void Update()
+        {
+            if (Grapple.IsActive)
+            {
+                StepActiveGrapple(Time.deltaTime);
+                _promptLine = "[RMB] Shove off   /   [LMB] Struggle free";
+                return;
+            }
+
+            UpdateContextualInteraction();
+
+            // Key F: emergency shotgun blast (loud 320 m noise event that reshapes district populations).
+            if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame && shotgunShellsRemaining > 0)
+            {
+                FireEmergencyShotgun();
+            }
+        }
+
+        private void StepActiveGrapple(float dt)
+        {
+            _controller.SpeedMultiplier = 0f;
+
+            var mouse = Mouse.current;
+            var kb = Keyboard.current;
+
+            if (mouse != null && mouse.rightButton.wasPressedThisFrame)
+            {
+                if (Grapple.TryInterruptWithShove(_character.Stamina))
+                {
+                    _controller.AddViewPunch(-5f, 4f);
+                    RestoreMovementSpeed();
+                    return;
+                }
+            }
+
+            if ((mouse != null && mouse.leftButton.wasPressedThisFrame)
+                || (kb != null && kb.spaceKey.wasPressedThisFrame))
+            {
+                var bulk = ClothingInsulation.TotalBulk(_character.Garments);
+                var res = Grapple.ApplyStruggle(
+                    0.46f,
+                    _character.Body.MeleeMultiplier,
+                    _character.Stamina.Normalized,
+                    bulk);
+
+                _controller.AddViewPunch(-2.2f, 2.8f);
+                if (res == GrappleResolution.BrokenFree)
+                {
+                    RestoreMovementSpeed();
+                    return;
+                }
+            }
+
+            var stepOutcome = Grapple.Step(
+                dt,
+                _character.Body,
+                _character.Illnesses,
+                _character.Bite,
+                _character.Garments,
+                ref _random);
+
+            if (!Grapple.IsActive)
+            {
+                if (stepOutcome == GrappleResolution.Bitten)
+                {
+                    _controller.AddViewPunch(14f, -9f);
+                }
+
+                RestoreMovementSpeed();
+            }
+        }
+
+        private void RestoreMovementSpeed()
+        {
+            _controller.SpeedMultiplier = _character.Body.MovementMultiplier * (_character.Bite.CanRun ? 1f : 0.45f);
+        }
+
+        private void UpdateContextualInteraction()
+        {
+            _promptLine = string.Empty;
+            _hoveredPortal = null;
+            _hoveredVial = null;
+
+            if (viewTransform == null)
+            {
+                return;
+            }
+
+            if (!Physics.Raycast(viewTransform.position, viewTransform.forward, out var hit, interactionReachMetres, ~0, QueryTriggerInteraction.Collide))
+            {
+                return;
+            }
+
+            _hoveredVial = hit.collider.GetComponentInParent<AntifungalVialPickup>();
+            if (_hoveredVial != null && _hoveredVial.Dose != null && !_hoveredVial.Dose.IsConsumed)
+            {
+                _promptLine = _hoveredVial.Dose.IsRuined
+                    ? "Antifungal vial (frozen solid — ruined)"
+                    : _character.Bite.IsInfected
+                        ? "[E] Inject antifungal dose"
+                        : "Antifungal vial (intact — keep above -5 C)";
+
+                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame
+                    && !_hoveredVial.Dose.IsRuined && _character.Bite.IsInfected)
+                {
+                    var vial = _hoveredVial.Take();
+                    if (vial != null)
+                    {
+                        var room = ThermalWorld.Current?.RoomAt(transform.position);
+                        _character.Bite.TryAdministerDose(vial, new AntifungalMonitorContext
+                        {
+                            IsIndoors = _character.IsIndoors,
+                            BuildingId = room != null ? room.GetInstanceID() : 0,
+                            HydrationPercent = _character.Needs.HydrationPercent,
+                            Calories = _character.Needs.Calories,
+                            CoreCelsius = _character.Core.Celsius + _character.Bite.FeverCelsiusOffset,
+                        });
+                    }
+                }
+
+                return;
+            }
+
+            _hoveredPortal = hit.collider.GetComponentInParent<ThermalPortalComponent>();
+            if (_hoveredPortal != null && _hoveredPortal.Barricade.PlankCount < PortalBarricade.MaxPlanks)
+            {
+                _promptLine = $"[E] Board opening ({_hoveredPortal.Barricade.PlankCount}/{PortalBarricade.MaxPlanks})";
+                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                {
+                    _hoveredPortal.TryBoardUp();
+                }
+            }
+        }
+
+        private void FireEmergencyShotgun()
+        {
+            shotgunShellsRemaining--;
+            NoiseWorld.Current?.Emit(transform.position, NoiseRadius.Shotgun, NoiseType.Gunshot);
+            _controller.AddViewPunch(-11f, 3.5f);
+
+            if (viewTransform == null)
+            {
+                return;
+            }
+
+            // Docs/04, 4.8: a shivering, exhausted or arm-injured character cannot shoot straight.
+            var steadiness = _character.Body.AimSteadiness * _character.Bite.AimSteadinessMultiplier;
+            if (_character.Core.LastBalance.Shivering > 0f)
+            {
+                steadiness *= 0.45f;
+            }
+
+            if (_character.Stamina.IsGasping)
+            {
+                steadiness *= 0.60f;
+            }
+
+            var maxSpreadDegrees = Mathf.Lerp(9.5f, 0.6f, Mathf.Clamp01(steadiness));
+            var yawJitter = (UnityEngine.Random.value - 0.5f) * 2f * maxSpreadDegrees;
+            var pitchJitter = (UnityEngine.Random.value - 0.5f) * 2f * maxSpreadDegrees;
+            var shotDir = Quaternion.Euler(pitchJitter, yawJitter, 0f) * viewTransform.forward;
+
+            if (Physics.Raycast(viewTransform.position, shotDir, out var hit, shotgunEffectiveRange, ~0, QueryTriggerInteraction.Ignore))
+            {
+                var target = hit.collider.GetComponentInParent<MeleeTarget>();
+                if (target != null)
+                {
+                    target.ReceiveHit(shotgunDamage / 36f, hit.point);
+                }
+            }
+        }
+
+        private void OnGUI()
+        {
+            // Docs/08, 8.5: single-line bottom-centre contextual prompt inside 2.5 m, no icons bar.
+            if (string.IsNullOrEmpty(_promptLine))
+            {
+                return;
+            }
+
+            _promptStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 15,
+                normal = { textColor = new Color(0.88f, 0.86f, 0.81f, 0.92f) },
+            };
+
+            var rect = new Rect((Screen.width - 480f) * 0.5f, Screen.height - 76f, 480f, 28f);
+            GUI.Label(rect, _promptLine, _promptStyle);
+        }
+    }
+}

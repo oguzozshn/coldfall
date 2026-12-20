@@ -32,6 +32,9 @@ namespace Coldfall.World
         /// <summary>The valley scent grid, diffused every ten game-minutes.</summary>
         public ScentGrid Scent { get; private set; }
 
+        /// <summary>Zero-allocation persistent Burst batch simulator for up to 120 live agents.</summary>
+        public ZombieBatchSimulator BatchPerception { get; private set; }
+
         /// <summary>Optional district nodes fed loud attraction events on the world graph.</summary>
         public DistrictNode[] Districts { get; set; }
 
@@ -44,6 +47,7 @@ namespace Coldfall.World
             var res = Mathf.Max(16, scentGridResolution);
             var pos = transform.position;
             Scent = new ScentGrid(res, res, ScentGrid.DefaultCellSizeMetres, new float2(pos.x, pos.z));
+            BatchPerception = new ZombieBatchSimulator(HordeMetaSim.MaxLiveAgents);
             RebuildOccluders();
         }
 
@@ -62,6 +66,8 @@ namespace Coldfall.World
             Unsubscribe();
             Scent?.Dispose();
             Scent = null;
+            BatchPerception?.Dispose();
+            BatchPerception = null;
 
             if (Current == this)
             {
@@ -176,6 +182,7 @@ namespace Coldfall.World
             }
 
             _walls = _wallList.ToArray();
+            BatchPerception?.SetWalls(_walls);
         }
 
         private void Subscribe(SimClock clock)
