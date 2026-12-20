@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a9069b4f82d3c0b47874f1df2976d625, type: 3}
+  m_Name: BalanceProfile
+  m_EditorClassIdentifier: Coldfall.Data::Coldfall.Data.BalanceProfile
+  freezingThresholdCelsius: -15
+  freezingTransitionSeconds: 60
+  normalPursuitSpeed: 3.2
+  stiffenedPursuitSpeed: 1.8
+  normalHearingMultiplier: 1
+  stiffenedHearingMultiplier: 0.5
+  normalReactionDelaySeconds: 0.4
+  stiffenedReactionDelaySeconds: 1.4
+  normalBreakOutWindowSeconds: 0.9
+  stiffenedBreakOutWindowSeconds: 2.2
+  shoveStaminaCost: 6
+  vocalisationNoiseRadiusMetres: 25
+  maxLiveZombieAgents: 120
+  minMaterializeDistanceMetres: 25
+  preservedPursuitMinutes: 10
+  winterConsolidationDay: 28
+  regionAntifungalDoseCount: 4
+  dosesPerCure: 3
+  antifungalFreezeRuinCelsius: -5
+  antifungalCourseHours: 72
