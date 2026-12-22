@@ -614,9 +614,31 @@ namespace Coldfall.Editor.Setup
                 go.isStatic = true;
             }
 
-            // Conifer & hardwood ridge trees + valley trees (CC0 Nature Kit, re-materialled to SeasonTrimLit):
+            // Town-side & ridge trees (CC0 Nature Kit, re-materialled to SeasonTrimLit):
             var forestRoot = new GameObject("ValleyForestAndStreetProps").transform;
             forestRoot.SetParent(buildingsRoot, false);
+
+            var townTreeSpots = new[]
+            {
+                new float2(-66f, -172f), new float2(-42f, -198f), new float2(-24f, -174f),
+                new float2(-18f, -120f), new float2(24f, -135f),  new float2(-38f, -45f),
+                new float2(28f, -35f),   new float2(-46f, 32f),   new float2(-14f, 82f),
+                new float2(46f, 68f),    new float2(175f, 34f),   new float2(186f, 58f),
+                new float2(-455f, 132f), new float2(-484f, 156f), new float2(-522f, 118f),
+            };
+            for (var tt = 0; tt < townTreeSpots.Length; tt++)
+            {
+                var p = townTreeSpots[tt];
+                var pine = tt % 2 == 0;
+                PlacePackProp(
+                    forestRoot,
+                    pine ? "Assets/Art/Packs/Nature/tree_pineDefaultA.fbx" : "Assets/Art/Packs/Nature/tree_oak.fbx",
+                    TerrainPos(p.x, p.y),
+                    (tt * 67f) % 360f,
+                    pine ? 9.2f : 7.8f,
+                    bark,
+                    pine ? pineMat : oakMat);
+            }
 
             for (var t = 0; t < 110; t++)
             {
@@ -794,12 +816,24 @@ namespace Coldfall.Editor.Setup
 
             if (kind != HeatSourceKind.ElectricHeater)
             {
-                var vfxPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/VFX/WarmFireVFX.prefab");
+                var vfxPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/Effects/WarmFireVFX.prefab");
                 if (vfxPrefab != null)
                 {
                     var vfx = (GameObject)PrefabUtility.InstantiatePrefab(vfxPrefab, go.transform);
                     vfx.transform.localPosition = Vector3.up * 0.25f;
                 }
+
+                // Reserved #E08A2E warm human fire point light (docs/07, 7.3 & 7.7).
+                var lightGo = new GameObject("WarmFirePointLight");
+                lightGo.transform.SetParent(go.transform, false);
+                lightGo.transform.localPosition = new Vector3(0f, 0.75f, 0.15f);
+                var pt = lightGo.AddComponent<Light>();
+                pt.type = LightType.Point;
+                pt.color = new Color(ColdfallPalette.WarmHumanAccent.x, ColdfallPalette.WarmHumanAccent.y, ColdfallPalette.WarmHumanAccent.z, 1f);
+                pt.range = 12.5f;
+                pt.intensity = startLit ? 2.8f : 0f;
+                pt.shadows = LightShadows.Soft;
+                lightGo.AddComponent<FireLightFlicker>();
             }
 
             return fire;
