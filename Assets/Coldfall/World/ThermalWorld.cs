@@ -30,6 +30,33 @@ namespace Coldfall.World
         /// <summary>Outdoor air temperature as of the last tick.</summary>
         public float OutdoorCelsius { get; private set; }
 
+        /// <summary>Live thermal volume graph (index 0 = outdoors), shared with audio occlusion (docs/09, 9.5).</summary>
+        public ThermalVolume[] VolumesSnapshot => _volumes;
+
+        /// <summary>Live portal graph, shared with audio occlusion (docs/09, 9.5).</summary>
+        public Portal[] PortalsSnapshot
+        {
+            get
+            {
+                for (var i = 0; i < _portalComponents.Length && i < _portals.Length; i++)
+                {
+                    if (_portalComponents[i] != null)
+                    {
+                        _portals[i].State = _portalComponents[i].State;
+                    }
+                }
+
+                return _portals;
+            }
+        }
+
+        /// <summary>Resolves the volume index (0 outdoors, 1..N indoors) containing <paramref name="point"/>.</summary>
+        public int VolumeIndexAt(Vector3 point)
+        {
+            var room = RoomAt(point);
+            return room != null ? room.Index : OutdoorsIndex;
+        }
+
         private void Awake()
         {
             Current = this;
