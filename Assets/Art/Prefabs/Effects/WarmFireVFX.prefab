@@ -5032,7 +5032,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6416677642104603597}
-  - component: {fileID: 1835900463437280526}
+  - component: {fileID: 8964570547885832064}
   m_Layer: 0
   m_Name: WarmFireVFX
   m_TagString: Untagged
@@ -5058,7 +5058,7 @@ Transform:
   - {fileID: 5170284362669732002}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1835900463437280526
+--- !u!114 &8964570547885832064
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

@@ -2,6 +2,7 @@ using System.IO;
 using Coldfall.Agents;
 using Coldfall.Presentation;
 using Coldfall.Sim;
+using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -21,6 +22,105 @@ namespace Coldfall.Editor.Tools
         {
             Setup.GreyboxSceneSetup.BuildAllAssetsAndScene();
             CaptureAll();
+        }
+
+        /// <summary>
+        /// Builds the entire M0-M5 Hallow Valley vertical slice (materials, rigs, weapons, 7
+        /// landmarks, winter dressing, 186 ItemDefinitions, 64 RecipeDefinitions, M0_Greybox, and
+        /// HallowValley.unity) and renders 5 paired Day 19 (Autumn) vs Day 21 (Winter) comparison
+        /// screenshots verifying M4 exit criterion 6.
+        /// </summary>
+        public static void RebuildAndCaptureFullVerticalSlice()
+        {
+            Setup.HallowValleySceneSetup.BuildFullVerticalSlice();
+            CaptureAll();
+            CaptureDay19VsDay21ValleyComparison();
+        }
+
+        [MenuItem("Coldfall/Tools/Render Day 19 vs Day 21 valley shots")]
+        public static void CaptureDay19VsDay21ValleyComparison()
+        {
+            Directory.CreateDirectory(OutputDir);
+            EditorSceneManager.OpenScene(Setup.HallowValleySceneSetup.ValleyScenePath, OpenSceneMode.Single);
+
+            var winterRoot = GameObject.Find("WinterDressing_Day20_SharedMeshes");
+            var sunGo = GameObject.Find("ValleySun");
+            var sun = sunGo != null ? sunGo.GetComponent<Light>() : null;
+
+            float3 Pos(float x, float yOff, float z) =>
+                new float3(x, ValleyTopologyAndLandmarks.SampleTerrainHeight(x, z) + yOff, z);
+
+            var shots = new (string slug, Vector3 camPos, Vector3 lookAt)[]
+            {
+                // 1. Mill Row Shelter House & Grain Silo on the skyline
+                ("01_mill_row_shelter", (Vector3)Pos(-72f, 5.5f, -206f), (Vector3)Pos(-30f, 3.0f, -182f)),
+                // 2. Cross Street Avenue, St. Jude Church Steeple & Rexall Pharmacy
+                ("02_cross_street_church", (Vector3)Pos(22f, 6.2f, -18f), (Vector3)Pos(-16f, 9.5f, 62f)),
+                // 3. Hallow Dam Concrete Wall, Reservoir & Control Building
+                ("03_hallow_dam_reservoir", (Vector3)Pos(-58f, 14.0f, 515f), (Vector3)Pos(0f, 16.0f, 615f)),
+                // 4. Westridge Hunting Cabin & Fire Lookout Tower Ridge
+                ("04_westridge_cabin_lookout", (Vector3)Pos(-448f, 6.5f, 122f), (Vector3)Pos(-505f, 12.0f, 132f)),
+                // 5. Sealed County Fairground Gate, EMS Ambulance, Spore Haze & Ferris Wheel
+                ("05_fairground_gate_ferris", (Vector3)Pos(192f, 5.5f, 28f), (Vector3)Pos(285f, 11.0f, 48f)),
+            };
+
+            // Pass 1: Day 19 (Final day of Autumn transition — damp ground, light transition frost, no winter prop swap)
+            ApplyPreviewSeason(day: 19, winterRoot, sun, out var autumnBg);
+            for (var i = 0; i < shots.Length; i++)
+            {
+                var dir = (shots[i].lookAt - shots[i].camPos).normalized;
+                RenderShot($"day19_{shots[i].slug}.png", shots[i].camPos, Quaternion.LookRotation(dir, Vector3.up), autumnBg, farClip: 1800f);
+            }
+
+            // Pass 2: Day 21 (Full Winter — _SnowAmount = 1.0, winter LUT/fog/sun, <= 25 shared winter drift/icicle/ice meshes active)
+            ApplyPreviewSeason(day: 21, winterRoot, sun, out var winterBg);
+            for (var i = 0; i < shots.Length; i++)
+            {
+                var dir = (shots[i].lookAt - shots[i].camPos).normalized;
+                RenderShot($"day21_{shots[i].slug}.png", shots[i].camPos, Quaternion.LookRotation(dir, Vector3.up), winterBg, farClip: 1800f);
+            }
+
+            // Restore clean Day 1 state without dirtying saved scene.
+            Shader.SetGlobalFloat(WorldDecayCalendar.SnowAmountShaderProperty, 0f);
+            if (winterRoot != null)
+            {
+                winterRoot.SetActive(false);
+            }
+
+            EditorSceneManager.OpenScene(Setup.HallowValleySceneSetup.ValleyScenePath, OpenSceneMode.Single);
+            Debug.Log("Coldfall preview: wrote 10 paired Day 19 vs Day 21 valley screenshots to " + OutputDir);
+        }
+
+        private static void ApplyPreviewSeason(int day, GameObject winterRoot, Light sun, out Color skyFogCol)
+        {
+            var cal = new WorldDecayCalendar();
+            var isWinter = day >= WorldDecayCalendar.WinterArrivalDay;
+            cal.EvaluateAt(day, hourOfDay: 13.5f, outdoorCelsius: isWinter ? -8f : 4f,
+                baseWeather: isWinter ? WeatherState.ClearCold : WeatherState.Overcast);
+
+            Shader.SetGlobalFloat(WorldDecayCalendar.SnowAmountShaderProperty, cal.SnowAmount);
+            Shader.SetGlobalFloat("_Wetness", isWinter ? 0.08f : 0.35f);
+
+            if (winterRoot != null)
+            {
+                winterRoot.SetActive(cal.IsWinterDressingActive);
+            }
+
+            var fogRgb = ColdfallPalette.FogColourFor(
+                isWinter ? WeatherState.ClearCold : WeatherState.Overcast,
+                isWinter: isWinter);
+            skyFogCol = new Color(fogRgb.x, fogRgb.y, fogRgb.z, 1f);
+
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = skyFogCol;
+            RenderSettings.fogDensity = isWinter ? 0.0028f : 0.0036f;
+
+            if (sun != null)
+            {
+                sun.color = isWinter ? new Color(0.80f, 0.88f, 0.96f) : new Color(0.92f, 0.83f, 0.70f);
+                sun.intensity = isWinter ? 1.05f : 1.12f;
+            }
         }
 
         [MenuItem("Coldfall/Tools/Render visual verification shots")]
@@ -130,14 +230,14 @@ namespace Coldfall.Editor.Tools
             Debug.Log("Coldfall preview: wrote 4 verification screenshots to " + OutputDir);
         }
 
-        private static void RenderShot(string fileName, Vector3 pos, Quaternion rot, Color bg)
+        private static void RenderShot(string fileName, Vector3 pos, Quaternion rot, Color bg, float farClip = 400f)
         {
             var camGo = new GameObject("PreviewCam");
             camGo.transform.SetPositionAndRotation(pos, rot);
             var cam = camGo.AddComponent<Camera>();
             cam.fieldOfView = 62f;
             cam.nearClipPlane = 0.05f;
-            cam.farClipPlane = 400f;
+            cam.farClipPlane = farClip;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = bg;
 
