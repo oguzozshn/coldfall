@@ -280,5 +280,12 @@ namespace Coldfall.Sim
                 Healing = 1f;
             }
         }
+
+        /// <summary>Restores healing and age directly from a binary save.</summary>
+        public void RestoreProgress(float healing, float ageHours)
+        {
+            Healing = healing < 0f ? 0f : (healing > 1f ? 1f : healing);
+            AgeHours = ageHours < 0f ? 0f : ageHours;
+        }
     }
 }

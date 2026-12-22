@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68536390543d1e04fb38fb5b3226982f, type: 3}
+  m_Name: Recipe_12_make_tin_can_pot
+  m_EditorClassIdentifier: Coldfall.Data::Coldfall.Data.RecipeDefinition
+  id: make_tin_can_pot
+  displayName: Crimp Wire Handle onto Tin Can
+  group: 1
+  context: 0
+  inputs:
+  - itemId: empty_tin_can
+    count: 1
+    consumed: 1
+  - itemId: bailing_wire
+    count: 1
+    consumed: 1
+  requiredTags: []
+  outputItemId: tin_can_pot
+  outputCount: 1
+  durationGameMinutes: 4
+  proficiency: 1
+  knowledgeSource: 2
+  printSourceItemId: 
+  readMinutes: 0

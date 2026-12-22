@@ -109,6 +109,9 @@ namespace Coldfall.Sim
         /// <summary>Temperature in Celsius below which an unconsumed vial freezes and spoils.</summary>
         public const float FreezeRuinCelsius = -5f;
 
+        /// <summary>Mass of one injectable antifungal vial in kilograms (docs/06, 6.5).</summary>
+        public const float WeightKg = 0.15f;
+
         /// <summary>Which of the four valley locations this vial came from.</summary>
         public AntifungalDoseLocation Origin { get; }
 
@@ -356,6 +359,50 @@ namespace Coldfall.Sim
             CourseState == AntifungalCourseState.Active || Stage >= FungalBiteStage.Fever
                 ? FeverCalorieSurchargeMultiplier
                 : 1f;
+
+        /// <summary>Restores the fungal bite and course state from a binary save.</summary>
+        public void RestoreSavedState(
+            bool isInfected,
+            bool wasCuredOnce,
+            int totalBitesThisRun,
+            float elapsedSinceBiteHours,
+            float courseElapsedHours,
+            int dosesAdministered,
+            AntifungalCourseState courseState,
+            AntifungalFailureReason failureReason,
+            float hoursSinceLastDose,
+            float sleepHoursInCurrentDay,
+            int completedTreatmentDays,
+            int boundBuildingId,
+            bool hasUnacknowledgedNotification)
+        {
+            IsInfected = isInfected;
+            WasCuredOnce = wasCuredOnce;
+            TotalBitesThisRun = totalBitesThisRun;
+            ElapsedSinceBiteHours = elapsedSinceBiteHours;
+            CourseElapsedHours = courseElapsedHours;
+            DosesAdministered = dosesAdministered;
+            CourseState = courseState;
+            FailureReason = failureReason;
+            _hoursSinceLastDose = hoursSinceLastDose;
+            _sleepHoursInCurrentDay = sleepHoursInCurrentDay;
+            _completedTreatmentDays = completedTreatmentDays;
+            _boundBuildingId = boundBuildingId;
+            HasUnacknowledgedBiteNotification = hasUnacknowledgedNotification;
+        }
+
+        /// <summary>Exports internal course timers for binary serialization.</summary>
+        public void GetInternalTimers(
+            out float hoursSinceLastDose,
+            out float sleepHoursInCurrentDay,
+            out int completedTreatmentDays,
+            out int boundBuildingId)
+        {
+            hoursSinceLastDose = _hoursSinceLastDose;
+            sleepHoursInCurrentDay = _sleepHoursInCurrentDay;
+            completedTreatmentDays = _completedTreatmentDays;
+            boundBuildingId = _boundBuildingId;
+        }
 
         /// <summary>
         /// Inflicts a skin-breaking bite: raises the immediate unmissable notification and starts

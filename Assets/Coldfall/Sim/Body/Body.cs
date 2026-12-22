@@ -256,6 +256,43 @@ namespace Coldfall.Sim
             }
         }
 
+        /// <summary>Restores blood, bacterial load, wounds, and frostbite from a binary save.</summary>
+        public void RestoreSavedState(
+            float blood,
+            float bacterialInfection,
+            bool onAntibiotics,
+            bool onPainkillers,
+            IReadOnlyList<Wound> wounds)
+        {
+            Blood = Clamp(blood, 0f, MaxBlood);
+            BacterialInfection = Clamp(bacterialInfection, 0f, 100f);
+            OnAntibiotics = onAntibiotics;
+            OnPainkillers = onPainkillers;
+            _wounds.Clear();
+            _frostbite.Clear();
+            _wetFeetHours = 0f;
+
+            if (wounds == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < wounds.Count; i++)
+            {
+                var w = wounds[i];
+                if (w == null)
+                {
+                    continue;
+                }
+
+                _wounds.Add(w);
+                if (w.Type == WoundType.Frostbite)
+                {
+                    _frostbite[w.Part] = 1f;
+                }
+            }
+        }
+
         // --- Functional consequences -----------------------------------------------------
 
         /// <summary>

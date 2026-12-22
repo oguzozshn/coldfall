@@ -208,6 +208,32 @@ namespace Coldfall.Sim
             }
         }
 
+        /// <summary>Restores active illnesses and elapsed durations from a binary save.</summary>
+        public void RestoreSavedState(bool onAntibiotics, IReadOnlyList<(IllnessKind kind, float elapsedHours)> entries)
+        {
+            OnAntibiotics = onAntibiotics;
+            _active.Clear();
+            _exposureHours = 0f;
+            _sinceCough = 0f;
+            CoughedThisTick = false;
+
+            if (entries == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var ill = new Illness(entries[i].kind);
+                if (entries[i].elapsedHours > 0f)
+                {
+                    ill.Step(entries[i].elapsedHours, onAntibiotics: false);
+                }
+
+                _active.Add(ill);
+            }
+        }
+
         /// <summary>Multiplier on the stamina ceiling, from every active illness.</summary>
         public float StaminaMultiplier
         {

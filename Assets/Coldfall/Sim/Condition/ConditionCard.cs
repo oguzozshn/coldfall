@@ -50,6 +50,15 @@ namespace Coldfall.Sim
             CoreTemperature core, SurvivalNeeds needs, IReadOnlyList<Garment> garments,
             SimClock clock, Body body, Illnesses illnesses, BiteInfection bite)
         {
+            return Build(core, needs, garments, clock, body, illnesses, bite, proficiencies: null);
+        }
+
+        /// <summary>Builds the complete card including non-numeric proficiency words (docs/08, 8.5).</summary>
+        public static ConditionReport Build(
+            CoreTemperature core, SurvivalNeeds needs, IReadOnlyList<Garment> garments,
+            SimClock clock, Body body, Illnesses illnesses, BiteInfection bite,
+            ProficiencySystem proficiencies)
+        {
             var report = new ConditionReport
             {
                 Timestamp = Timestamp(clock),
@@ -108,6 +117,8 @@ namespace Coldfall.Sim
                 "Thirst", new[] { ThirstWord(needs.HydrationPercent) }, needs.HydrationPercent < 15f));
             report.Needs.Add(new ConditionLine(
                 "Rest", new[] { restWord }, needs.FatiguePercent >= 80f));
+
+            proficiencies?.PopulateConditionCardLines(report.Proficiencies);
 
             report.MostUrgent = MostUrgent(core, needs, body, illnesses, bite);
             return report;

@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68536390543d1e04fb38fb5b3226982f, type: 3}
+  m_Name: Recipe_34_tear_shirt_into_rags
+  m_EditorClassIdentifier: Coldfall.Data::Coldfall.Data.RecipeDefinition
+  id: tear_shirt_into_rags
+  displayName: Rip Cotton Shirt into Rags
+  group: 4
+  context: 0
+  inputs:
+  - itemId: cotton_tshirt
+    count: 1
+    consumed: 1
+  requiredTags: []
+  outputItemId: cloth_rag
+  outputCount: 3
+  durationGameMinutes: 2
+  proficiency: 0
+  knowledgeSource: 0
+  printSourceItemId: 
+  readMinutes: 0

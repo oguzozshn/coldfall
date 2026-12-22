@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68536390543d1e04fb38fb5b3226982f, type: 3}
+  m_Name: Recipe_32_mix_rehydration_bottle
+  m_EditorClassIdentifier: Coldfall.Data::Coldfall.Data.RecipeDefinition
+  id: mix_rehydration_bottle
+  displayName: Dissolve Rehydration Salts in Boiled Water
+  group: 3
+  context: 0
+  inputs:
+  - itemId: water_bottle_clean
+    count: 1
+    consumed: 1
+  - itemId: rehydration_salts
+    count: 1
+    consumed: 1
+  requiredTags: []
+  outputItemId: electrolyte_drink
+  outputCount: 1
+  durationGameMinutes: 1.5
+  proficiency: 2
+  knowledgeSource: 1
+  printSourceItemId: print_clinic_leaflet
+  readMinutes: 6

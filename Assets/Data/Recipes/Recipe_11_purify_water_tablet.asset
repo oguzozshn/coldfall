@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68536390543d1e04fb38fb5b3226982f, type: 3}
+  m_Name: Recipe_11_purify_water_tablet
+  m_EditorClassIdentifier: Coldfall.Data::Coldfall.Data.RecipeDefinition
+  id: purify_water_tablet
+  displayName: Treat Water with Purification Tablet
+  group: 1
+  context: 0
+  inputs:
+  - itemId: water_bottle_tainted
+    count: 1
+    consumed: 1
+  - itemId: water_purification_tabs
+    count: 1
+    consumed: 1
+  requiredTags: []
+  outputItemId: water_bottle_clean
+  outputCount: 1
+  durationGameMinutes: 5
+  proficiency: 0
+  knowledgeSource: 0
+  printSourceItemId: 
+  readMinutes: 0

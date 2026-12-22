@@ -222,6 +222,26 @@ namespace Coldfall.Sim
             _worldTicks = 0;
         }
 
+        /// <summary>
+        /// Restores exact elapsed game time and deterministic tick counters from a binary save
+        /// without re-firing past tick callbacks.
+        /// </summary>
+        public void RestoreElapsedGameSeconds(double elapsedGameSeconds)
+        {
+            if (elapsedGameSeconds < 0.0 || double.IsNaN(elapsedGameSeconds) || double.IsInfinity(elapsedGameSeconds))
+            {
+                throw new ArgumentOutOfRangeException(nameof(elapsedGameSeconds));
+            }
+
+            _elapsedGameSeconds = elapsedGameSeconds;
+            _needsTicks = (long)(elapsedGameSeconds / NeedsStepGameSeconds);
+            _bodyTicks = (long)(elapsedGameSeconds / BodyStepGameSeconds);
+            _worldTicks = (long)(elapsedGameSeconds / WorldStepGameSeconds);
+            _needsAccumulator = elapsedGameSeconds - _needsTicks * NeedsStepGameSeconds;
+            _bodyAccumulator = elapsedGameSeconds - _bodyTicks * BodyStepGameSeconds;
+            _worldAccumulator = elapsedGameSeconds - _worldTicks * WorldStepGameSeconds;
+        }
+
         private static void Drain(ref double accumulator, double step, Action<double> handler, ref long counter)
         {
             var fired = 0;

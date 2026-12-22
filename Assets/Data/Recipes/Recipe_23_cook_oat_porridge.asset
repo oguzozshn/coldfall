@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68536390543d1e04fb38fb5b3226982f, type: 3}
+  m_Name: Recipe_23_cook_oat_porridge
+  m_EditorClassIdentifier: Coldfall.Data::Coldfall.Data.RecipeDefinition
+  id: cook_oat_porridge
+  displayName: Boil Hot Oat & Honey Porridge
+  group: 2
+  context: 1
+  inputs:
+  - itemId: rolled_oats
+    count: 1
+    consumed: 1
+  - itemId: water_bottle_clean
+    count: 1
+    consumed: 1
+  - itemId: honey_jar
+    count: 1
+    consumed: 0
+  requiredTags:
+  - heatSource
+  - pot
+  outputItemId: canned_corned_beef
+  outputCount: 2
+  durationGameMinutes: 12
+  proficiency: 3
+  knowledgeSource: 1
+  printSourceItemId: print_diner_recipe_card
+  readMinutes: 5

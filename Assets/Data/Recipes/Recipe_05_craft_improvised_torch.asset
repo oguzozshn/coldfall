@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68536390543d1e04fb38fb5b3226982f, type: 3}
+  m_Name: Recipe_05_craft_improvised_torch
+  m_EditorClassIdentifier: Coldfall.Data::Coldfall.Data.RecipeDefinition
+  id: craft_improvised_torch
+  displayName: Wrap Resin Torch
+  group: 0
+  context: 0
+  inputs:
+  - itemId: kindling_sticks
+    count: 2
+    consumed: 1
+  - itemId: cloth_rag
+    count: 1
+    consumed: 1
+  - itemId: pine_resin
+    count: 1
+    consumed: 1
+  requiredTags: []
+  outputItemId: improvised_torch
+  outputCount: 1
+  durationGameMinutes: 4
+  proficiency: 6
+  knowledgeSource: 0
+  printSourceItemId: 
+  readMinutes: 0

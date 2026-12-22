@@ -48,6 +48,9 @@ namespace Coldfall.Sim
         /// <summary>Lines about hunger, thirst and rest.</summary>
         public List<ConditionLine> Needs { get; } = new List<ConditionLine>();
 
+        /// <summary>Optional non-numeric proficiency lines (clumsy / practised / competent, docs/08, 8.5).</summary>
+        public List<ConditionLine> Proficiencies { get; } = new List<ConditionLine>();
+
         /// <summary>
         /// The single most urgent thing, or empty. The player should be able to glance at the
         /// card and find the thing that is going to kill them first.
@@ -71,6 +74,15 @@ namespace Coldfall.Sim
             foreach (var line in Needs)
             {
                 Append(builder, line);
+            }
+
+            if (Proficiencies.Count > 0)
+            {
+                builder.AppendLine();
+                foreach (var line in Proficiencies)
+                {
+                    Append(builder, line);
+                }
             }
 
             return builder.ToString();

@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68536390543d1e04fb38fb5b3226982f, type: 3}
+  m_Name: Recipe_46_craft_tin_can_noise_trap
+  m_EditorClassIdentifier: Coldfall.Data::Coldfall.Data.RecipeDefinition
+  id: craft_tin_can_noise_trap
+  displayName: String Tin-Can & Twine Perimeter Alarm
+  group: 5
+  context: 0
+  inputs:
+  - itemId: empty_tin_can
+    count: 3
+    consumed: 1
+  - itemId: twine_spool
+    count: 1
+    consumed: 0
+  requiredTags: []
+  outputItemId: noise_trap_kit
+  outputCount: 1
+  durationGameMinutes: 5
+  proficiency: 6
+  knowledgeSource: 2
+  printSourceItemId: 
+  readMinutes: 0

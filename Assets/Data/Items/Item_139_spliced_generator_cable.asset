@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40d7fc6df2bc98d4aa953023532ffb63, type: 3}
+  m_Name: Item_139_spliced_generator_cable
+  m_EditorClassIdentifier: Coldfall.Data::Coldfall.Data.ItemDefinition
+  id: spliced_generator_cable
+  numericId: 139
+  displayName: Spliced Heavy Power Lead
+  category: 6
+  weightKg: 0.9
+  bulk: 0
+  stackable: 0
+  maxStack: 1
+  maxCondition: 0
+  maxUses: 0
+  twoHanded: 0
+  tags: []
+  containerCapacityKg: 0
+  spoilHours: 0
+  calories: 0
+  hydration: 0
+  isClothing: 0
+  clothingSlot: 4
+  coverage: 0
+  insulation: 0
+  windproof: 0
+  waterproof: 0
+  biteResistance: 0
