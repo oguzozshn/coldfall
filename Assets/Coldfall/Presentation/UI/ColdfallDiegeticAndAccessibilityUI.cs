@@ -94,6 +94,7 @@ namespace Coldfall.Presentation
             DestroyTex(ref _texOverlayDim);
             UiInputGate.GameplayBlocked = false;
             UiInputGate.OnMainMenu = false;
+            CombatFeedbackState.Reset();
         }
 
         private void Update()
@@ -353,6 +354,7 @@ namespace Coldfall.Presentation
             if (!UiInputGate.GameplayBlocked)
             {
                 DrawCrosshair(warmColor);
+                DrawCombatFeedbackAndChargeBar(warmColor, dangerColor);
                 DrawContextualPromptAndWorldActionRing();
             }
 
@@ -530,6 +532,83 @@ namespace Coldfall.Presentation
             GUI.DrawTexture(new Rect(bx + 1f, y + 4f, Mathf.Max(0f, (bw - 2f) * pct), 8f), _texWhite);
             GUI.color = prev;
             GUI.Label(new Rect(bx + bw + 6f, y, 48f, 16f), value, _stSmall);
+        }
+
+        private void DrawCombatFeedbackAndChargeBar(Color warmColor, Color dangerColor)
+        {
+            var cx = Screen.width * 0.5f;
+            var cy = Screen.height * 0.5f;
+
+            // 1. Sleek melee charge meter directly beneath crosshair while holding Left-Click.
+            if (CombatFeedbackState.IsCharging && CombatFeedbackState.Charge01 > 0.02f)
+            {
+                var bw = 88f;
+                var br = new Rect(cx - bw * 0.5f, cy + 22f, bw, 6f);
+                GUI.DrawTexture(br, _texBgDark);
+                var prevC = GUI.color;
+                GUI.color = CombatFeedbackState.Charge01 >= 0.9f ? warmColor : new Color(0.86f, 0.88f, 0.90f, 0.9f);
+                GUI.DrawTexture(new Rect(br.x + 1f, br.y + 1f, (br.width - 2f) * CombatFeedbackState.Charge01, br.height - 2f), _texWhite);
+                GUI.color = prevC;
+            }
+
+            var age = Time.unscaledTime - CombatFeedbackState.LastEventTime;
+            if (age < 0f || CombatFeedbackState.LastKind == CombatFeedbackKind.None)
+            {
+                return;
+            }
+
+            // 2. Crisp diagonal hitmarker X on crosshair (0.28 s flash; bigger crimson flash on kill).
+            const float markerLife = 0.28f;
+            if (age < markerLife)
+            {
+                var a = 1f - age / markerLife;
+                var isKill = CombatFeedbackState.LastKind == CombatFeedbackKind.ZombieKill;
+                var isClip = CombatFeedbackState.LastKind == CombatFeedbackKind.WallClip;
+                var col = isKill ? dangerColor : isClip ? new Color(0.70f, 0.72f, 0.75f, a) : warmColor;
+                col.a = a;
+                var arm = isKill ? 10f : 7f;
+                var gap = 5f;
+                var prevColor = GUI.color;
+                var prevMatrix = GUI.matrix;
+                GUI.color = col;
+                for (var dir = 0; dir < 4; dir++)
+                {
+                    var ang = 45f + dir * 90f;
+                    GUI.matrix = prevMatrix;
+                    GUIUtility.RotateAroundPivot(ang, new Vector2(cx, cy));
+                    GUI.DrawTexture(new Rect(cx + gap, cy - 1.25f, arm, 2.5f), _texWhite);
+                }
+                GUI.matrix = prevMatrix;
+                GUI.color = prevColor;
+            }
+
+            // 3. Target HP bar above crosshair for 2.2 s after hitting a zombie.
+            if (CombatFeedbackState.ShowTargetHpBar && age < 2.2f)
+            {
+                var fade = Mathf.Clamp01((2.2f - age) / 0.45f);
+                var bw = 116f;
+                var br = new Rect(cx - bw * 0.5f, cy - 30f, bw, 8f);
+                var prevC = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, fade);
+                GUI.DrawTexture(br, _texBgDark);
+                GUI.color = new Color(0.80f, 0.26f, 0.22f, fade);
+                GUI.DrawTexture(new Rect(br.x + 1f, br.y + 1f, (br.width - 2f) * CombatFeedbackState.LastTargetHp01, br.height - 2f), _texWhite);
+                GUI.color = prevC;
+            }
+
+            // 4. Crisp short combat label ("HIT -28", "HEAD -45", "KILLED!", "SHOVED", "BLOCKED (WALL)").
+            if (age < 0.95f && !string.IsNullOrEmpty(CombatFeedbackState.LastLabel))
+            {
+                var fade = Mathf.Clamp01((0.95f - age) / 0.35f);
+                var prevC = GUI.color;
+                GUI.color = CombatFeedbackState.LastKind == CombatFeedbackKind.ZombieKill
+                    ? new Color(1f, 0.45f, 0.38f, fade)
+                    : CombatFeedbackState.LastKind == CombatFeedbackKind.WallClip
+                        ? new Color(0.76f, 0.78f, 0.80f, fade)
+                        : new Color(0.95f, 0.72f, 0.38f, fade);
+                GUI.Label(new Rect(cx - 90f, cy + 32f, 180f, 20f), CombatFeedbackState.LastLabel, _stCenter);
+                GUI.color = prevC;
+            }
         }
 
         private void DrawContextualPromptAndWorldActionRing()

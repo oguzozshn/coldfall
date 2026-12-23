@@ -117,6 +117,11 @@ namespace Coldfall.Player
         private bool _hasPreviousBlade;
 
         private readonly Collider[] _overlapBuffer = new Collider[16];
+        private AudioSource _audio;
+        private AudioClip _sndHit;
+        private AudioClip _sndKill;
+        private AudioClip _sndClip;
+        private AudioClip _sndShove;
 
         /// <summary>Current state, for debug overlays and later for animation.</summary>
         public SwingState State => _state;
@@ -145,6 +150,41 @@ namespace Coldfall.Player
             {
                 ApplyPose(0f);
             }
+
+            _audio = GetComponent<AudioSource>();
+            if (_audio == null)
+            {
+                _audio = gameObject.AddComponent<AudioSource>();
+                _audio.spatialBlend = 0f;
+                _audio.playOnAwake = false;
+            }
+
+            _sndHit = BuildToneClip("HitThud", 0.14f, 130f, 52f, noiseMix: 0.55f, gain: 0.72f);
+            _sndKill = BuildToneClip("KillCrunch", 0.24f, 110f, 34f, noiseMix: 0.75f, gain: 0.85f);
+            _sndClip = BuildToneClip("WallClang", 0.16f, 540f, 220f, noiseMix: 0.30f, gain: 0.55f);
+            _sndShove = BuildToneClip("ShoveThump", 0.11f, 95f, 48f, noiseMix: 0.45f, gain: 0.55f);
+        }
+
+        private static AudioClip BuildToneClip(string name, float duration, float startHz, float endHz, float noiseMix, float gain)
+        {
+            const int sr = 22050;
+            var count = Mathf.Max(64, Mathf.RoundToInt(sr * duration));
+            var data = new float[count];
+            var phase = 0f;
+            var rng = new System.Random(name.GetHashCode());
+            for (var i = 0; i < count; i++)
+            {
+                var u = i / (float)count;
+                var env = Mathf.Pow(1f - u, 2.1f);
+                var hz = Mathf.Lerp(startHz, endHz, u);
+                phase += hz / sr * Mathf.PI * 2f;
+                var tone = Mathf.Sin(phase);
+                var noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                data[i] = Mathf.Clamp((tone * (1f - noiseMix) + noise * noiseMix) * env * gain, -1f, 1f);
+            }
+            var clip = AudioClip.Create(name, count, 1, sr, stream: false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         private void Update()
@@ -208,6 +248,8 @@ namespace Coldfall.Player
             }
 
             UpdatePose();
+            CombatFeedbackState.IsCharging = _state == SwingState.Charging;
+            CombatFeedbackState.Charge01 = _state == SwingState.Charging ? _charge : 0f;
         }
 
         private void FixedUpdate()
@@ -287,6 +329,8 @@ namespace Coldfall.Player
                 if (target != null)
                 {
                     target.ReceiveShove(origin);
+                    CombatFeedbackState.ReportShove();
+                    if (_audio != null && _sndShove != null) _audio.PlayOneShot(_sndShove, 0.85f);
                     controller?.AddViewPunch(1.8f, 0f);
                     NoiseWorld.Current?.Emit(end, Sim.NoiseRadius.MeleeOnFlesh * 0.5f, Sim.NoiseType.Impact);
                     return;
@@ -365,6 +409,12 @@ namespace Coldfall.Player
                 {
                     var point = collider.ClosestPoint(tip);
                     target.ReceiveHit(_committedCharge, point);
+                    if (_audio != null)
+                    {
+                        var isKill = CombatFeedbackState.LastKind == CombatFeedbackKind.ZombieKill;
+                        var clip = isKill ? _sndKill : _sndHit;
+                        if (clip != null) _audio.PlayOneShot(clip, Mathf.Lerp(0.65f, 1.0f, _committedCharge));
+                    }
                     NoiseWorld.Current?.Emit(point, Sim.NoiseRadius.MeleeOnFlesh, Sim.NoiseType.Impact);
                     controller?.AddViewPunch(cleanHitPunch * _committedCharge, -cleanHitPunch * 0.4f * _committedCharge);
                     EndSwing(recoveryAfterHit);
@@ -382,6 +432,8 @@ namespace Coldfall.Player
             // Clipped the world. Cancel hard: the swing is spent, the view is kicked the other
             // way, and the recovery is the longest in the class.
             LastSwingClipped = true;
+            CombatFeedbackState.ReportWallClip();
+            if (_audio != null && _sndClip != null) _audio.PlayOneShot(_sndClip, 0.85f);
             NoiseWorld.Current?.Emit(scenery.ClosestPoint(tip), Sim.NoiseRadius.MeleeOnHard, Sim.NoiseType.Impact);
             controller?.AddViewPunch(-clipPunch * _committedCharge, clipPunch * 0.6f * _committedCharge);
             EndSwing(recoveryAfterClip);

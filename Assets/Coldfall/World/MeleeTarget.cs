@@ -29,9 +29,9 @@ namespace Coldfall.World
         [Tooltip("Colour shown on a clean hit. Inside the 20-70% luminance band of docs/07, 7.1.")]
         [SerializeField] private Color struckColour = new Color(0.58f, 0.25f, 0.21f);
 
-        private MeshRenderer _renderer;
+        private Renderer[] _renderers = System.Array.Empty<Renderer>();
+        private Color[] _restColours = System.Array.Empty<Color>();
         private MaterialPropertyBlock _properties;
-        private Color _restColour;
         private float _flashRemaining;
 
         /// <summary>Anatomical hit zone represented by this target.</summary>
@@ -55,16 +55,18 @@ namespace Coldfall.World
 
         private void Awake()
         {
-            _renderer = GetComponentInChildren<MeshRenderer>();
-            if (_renderer == null)
-            {
-                return;
-            }
-
+            var root = transform.parent != null ? transform.parent : transform;
+            _renderers = root.GetComponentsInChildren<Renderer>(includeInactive: false);
             _properties = new MaterialPropertyBlock();
-            _restColour = _renderer.sharedMaterial != null
-                ? _renderer.sharedMaterial.GetColor(BaseColour)
-                : Color.grey;
+            _restColours = new Color[_renderers.Length];
+
+            for (var i = 0; i < _renderers.Length; i++)
+            {
+                var r = _renderers[i];
+                _restColours[i] = r != null && r.sharedMaterial != null && r.sharedMaterial.HasProperty(BaseColour)
+                    ? r.sharedMaterial.GetColor(BaseColour)
+                    : Color.grey;
+            }
         }
 
         private static readonly int BaseColour = Shader.PropertyToID("_BaseColor");
@@ -78,7 +80,7 @@ namespace Coldfall.World
         {
             HitCount++;
             _flashRemaining = flashDuration;
-            Apply(Color.Lerp(_restColour, struckColour, Mathf.Clamp01(0.35f + charge * 0.65f)));
+            ApplyBlend(Mathf.Clamp01(0.45f + charge * 0.55f));
             Struck?.Invoke(charge, hitZone, point);
         }
 
@@ -90,13 +92,13 @@ namespace Coldfall.World
         {
             ShoveCount++;
             _flashRemaining = flashDuration * 0.6f;
-            Apply(Color.Lerp(_restColour, struckColour, 0.25f));
+            ApplyBlend(0.30f);
             Shoved?.Invoke(point);
         }
 
         private void Update()
         {
-            if (_flashRemaining <= 0f || _renderer == null)
+            if (_flashRemaining <= 0f || _renderers.Length == 0)
             {
                 return;
             }
@@ -107,21 +109,30 @@ namespace Coldfall.World
                 return;
             }
 
-            Apply(_restColour);
+            ApplyBlend(0f);
         }
 
-        private void Apply(Color colour)
+        private void ApplyBlend(float amount)
         {
-            if (_renderer == null)
+            if (_renderers.Length == 0)
             {
                 return;
             }
 
-            // A property block rather than a material instance, so striking a target does not
-            // break batching or leak a material per object.
-            _renderer.GetPropertyBlock(_properties);
-            _properties.SetColor(BaseColour, colour);
-            _renderer.SetPropertyBlock(_properties);
+            _properties ??= new MaterialPropertyBlock();
+            for (var i = 0; i < _renderers.Length; i++)
+            {
+                var r = _renderers[i];
+                if (r == null)
+                {
+                    continue;
+                }
+
+                // A property block rather than a material instance preserves batching.
+                r.GetPropertyBlock(_properties);
+                _properties.SetColor(BaseColour, Color.Lerp(_restColours[i], struckColour, amount));
+                r.SetPropertyBlock(_properties);
+            }
         }
     }
 }

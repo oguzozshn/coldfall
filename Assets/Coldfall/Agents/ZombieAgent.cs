@@ -268,12 +268,33 @@ namespace Coldfall.Agents
                 now,
                 NoiseWorld.Current?.Buffer);
 
+            var hasLicensedModel = transform.Find("LicensedModel") != null;
+            CombatFeedbackState.ReportHit(
+                zone,
+                outcome.DamageApplied,
+                Brain.Health / ZombieBrain.MaxHealth,
+                outcome.Killed);
+
+            // Physical micro-knockback so every melee impact reads immediately on the body.
+            if (!outcome.Killed && _controller != null && _controller.enabled)
+            {
+                var away = transform.position - point;
+                away.y = 0f;
+                if (away.sqrMagnitude > 1e-4f)
+                {
+                    _controller.Move(away.normalized * Mathf.Lerp(0.18f, 0.42f, Mathf.Clamp01(charge01)));
+                }
+            }
+
             if (outcome.Killed && _controller != null)
             {
                 _controller.enabled = false;
-                transform.localScale = new Vector3(transform.localScale.x, 0.25f, transform.localScale.z);
+                if (!hasLicensedModel)
+                {
+                    transform.localScale = new Vector3(transform.localScale.x, 0.25f, transform.localScale.z);
+                }
             }
-            else if (outcome.CrippledToCrawler)
+            else if (outcome.CrippledToCrawler && !hasLicensedModel)
             {
                 transform.localScale = new Vector3(transform.localScale.x, 0.5f, transform.localScale.z);
             }
