@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using Coldfall.Editor.Art;
+using Coldfall.Editor.Setup;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -21,6 +23,13 @@ namespace Coldfall.Editor.Tools
         [MenuItem("Coldfall/Build/Build Windows player to Desktop")]
         public static void BuildWindowsToDesktop()
         {
+            // Rebuild fire VFX & scenes so all MonoBehaviour script GUIDs match class-named files.
+            ZombieRigAndAssetBuilder.BuildWarmFireVfxPrefab();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            GreyboxSceneSetup.Build();
+            HallowValleySceneSetup.BuildValleyScene();
+
             var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             var outDir = Path.Combine(desktop, "COLDFALL");
             Directory.CreateDirectory(outDir);
