@@ -316,9 +316,13 @@ split is fixed rather than decided per asset:
 3. **Albedo is clamped on import** to the 20-70% luminance band (7.1) as a batch step, not a
    per-asset judgement call.
 4. **The 7.7 budgets apply to imported assets too.** A 40,000-triangle free barrel is not free.
-5. **No imported characters or creatures.** The zombie and the arms are the only things the
-   player ever studies at close range, so they are the only places where fidelity is worth paying
-   for in time. Everything a player glances at once may come from a pack.
+5. **No imported characters or creatures *(amended for vertical slice)*.** Originally both the
+   zombie and the arms were hand-authored. For the playable vertical slice, one CC-BY 3.0 rigged and
+   animated humanoid zombie model (`bachosoftdesign`, credited in `CREDITS.md`) is approved under
+   `Assets/Art/Licensed/Bachosoft/Characters/`, desaturated to the 20–70% luminance palette and
+   re-materialled onto `Coldfall/ZombieFungalLit` so `_FungalGrowth` and `_FrostStiffness`
+   readability rules still hold. First-person arms stay first-party; pack folders under
+   `Assets/Art/Packs/` remain character-free.
 
 ### What this changes in the schedule
 Art stops being the critical path for the world and becomes the critical path for exactly two

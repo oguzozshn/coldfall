@@ -7,6 +7,10 @@ Shader "Coldfall/SeasonTrimLit"
         [HDR] _EmissionColor("Warm Accent Emission", Color) = (0, 0, 0, 1)
         _Smoothness("Smoothness", Range(0.0, 0.85)) = 0.16
         _SnowReceive("Snow Receive", Range(0.0, 1.0)) = 1.0
+        [Normal] _BumpMap("Normal Map (triplanar only)", 2D) = "bump" {}
+        _BumpScale("Normal Strength", Range(0.0, 2.0)) = 1.0
+        [Toggle] _Triplanar("Object-Space Metric Triplanar", Float) = 0
+        _TileMetres("Triplanar Tile Size (m)", Float) = 2.0
     }
 
     SubShader
@@ -41,13 +45,19 @@ Shader "Coldfall/SeasonTrimLit"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_BumpMap);
+            SAMPLER(sampler_BumpMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
+                float4 _BumpMap_ST;
                 half4 _BaseColor;
                 half4 _EmissionColor;
                 half _Smoothness;
                 half _SnowReceive;
+                half _BumpScale;
+                half _Triplanar;
+                float _TileMetres;
             CBUFFER_END
 
             // Global season and weather properties driven by WeatherAtmospherePresenter (docs/07, 7.4 & 7.6).
@@ -71,6 +81,8 @@ Shader "Coldfall/SeasonTrimLit"
                 float2 uv : TEXCOORD2;
                 half4 vertexColor : TEXCOORD3;
                 float fogFactor : TEXCOORD4;
+                float3 positionOSScaled : TEXCOORD5;
+                float3 normalOS : TEXCOORD6;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -89,6 +101,15 @@ Shader "Coldfall/SeasonTrimLit"
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.vertexColor = input.color;
                 output.fogFactor = ComputeFogFactor(posInputs.positionCS.z);
+
+                // Metric object-space coordinates so scaled boxes and imported meshes share one
+                // texel density (docs/07, 7.7) and textures stay locked to moving objects.
+                float3 objScale = float3(
+                    length(float3(UNITY_MATRIX_M[0].x, UNITY_MATRIX_M[1].x, UNITY_MATRIX_M[2].x)),
+                    length(float3(UNITY_MATRIX_M[0].y, UNITY_MATRIX_M[1].y, UNITY_MATRIX_M[2].y)),
+                    length(float3(UNITY_MATRIX_M[0].z, UNITY_MATRIX_M[1].z, UNITY_MATRIX_M[2].z)));
+                output.positionOSScaled = input.positionOS.xyz * objScale;
+                output.normalOS = input.normalOS;
                 return output;
             }
 
@@ -99,7 +120,36 @@ Shader "Coldfall/SeasonTrimLit"
                 half3 normalWS = normalize(input.normalWS);
                 half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
 
-                half4 texSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                half4 texSample;
+                if (_Triplanar > 0.5h)
+                {
+                    float3 p = input.positionOSScaled / max(_TileMetres, 0.01);
+                    float3 nO = normalize(input.normalOS);
+                    float3 w = pow(abs(nO), 4.0);
+                    w /= max(w.x + w.y + w.z, 1e-4);
+
+                    float2 uvX = p.zy;
+                    float2 uvY = p.xz;
+                    float2 uvZ = p.xy;
+                    texSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uvX) * w.x
+                              + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uvY) * w.y
+                              + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uvZ) * w.z;
+
+                    // Whiteout-blended triplanar normal mapping in object space.
+                    half3 tnX = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uvX), _BumpScale);
+                    half3 tnY = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uvY), _BumpScale);
+                    half3 tnZ = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uvZ), _BumpScale);
+                    tnX = half3(tnX.xy + nO.zy, abs(tnX.z) * nO.x);
+                    tnY = half3(tnY.xy + nO.xz, abs(tnY.z) * nO.y);
+                    tnZ = half3(tnZ.xy + nO.xy, abs(tnZ.z) * nO.z);
+                    float3 nOS = normalize(tnX.zyx * w.x + tnY.xzy * w.y + tnZ.xyz * w.z);
+                    normalWS = normalize(TransformObjectToWorldNormal(nOS));
+                }
+                else
+                {
+                    texSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                }
+
                 half3 albedo = texSample.rgb * _BaseColor.rgb;
 
                 // Wetness darkens porous materials slightly and raises specular smoothness.

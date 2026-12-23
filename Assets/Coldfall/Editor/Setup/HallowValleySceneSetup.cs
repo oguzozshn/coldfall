@@ -40,6 +40,7 @@ namespace Coldfall.Editor.Setup
             ZombieRigAndAssetBuilder.BuildAll();
             FirstPersonAndWeaponAssetBuilder.BuildAll();
             ValleyLandmarkAndWinterAssetBuilder.BuildAll();
+            LicensedAssetIntegrator.IntegrateAll();
             ColdfallAuthoringValidator.EnsureDataAssets();
 
             // Keep M0_Greybox up to date as well.
@@ -293,7 +294,11 @@ namespace Coldfall.Editor.Setup
                 out var backRoom,
                 insulation: 0.72f);
 
-            // Fireplace (#E08A2E reserved warm fire light + FireComponent):
+            // Fireplace (#E08A2E reserved warm fire light + FireComponent) framed by stone hearth & logs:
+            var hearthPos = pos + new Vector3(-3.8f, 0.05f, -2.5f);
+            PlacePackProp(house.transform, "Assets/Art/Packs/Nature/campfire_stones.fbx", hearthPos, 0f, 0.32f, concrete, concrete);
+            PlacePackProp(house.transform, "Assets/Art/Packs/Nature/campfire_logs.fbx", hearthPos + Vector3.up * 0.05f, 18f, 0.28f, wood, wood);
+            PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/kitchenStove.fbx", pos + new Vector3(-4.2f, 0.05f, -4.4f), 90f, 0.92f, metal, metal);
             CreateLitHeatSource(
                 "MillRow_Fireplace",
                 pos + new Vector3(-3.8f, 0.45f, -2.5f),
@@ -305,8 +310,13 @@ namespace Coldfall.Editor.Setup
 
             // Furniture & unglamorous containers + outdoor Rain Barrel:
             PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/bedSingle.fbx", pos + new Vector3(3.2f, 0.05f, 3.5f), 0f, 0.95f, wood, siding);
-            PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/tableCloth.fbx", pos + new Vector3(-1.5f, 0.05f, -1.5f), 0f, 0.78f, wood, wood);
+            PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/table.fbx", pos + new Vector3(-1.4f, 0.05f, -1.6f), 0f, 0.78f, wood, wood);
+            PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/chair.fbx", pos + new Vector3(-1.4f, 0.05f, -2.6f), 0f, 0.90f, wood, wood);
+            PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/lampRoundTable.fbx", pos + new Vector3(-1.8f, 0.83f, -1.6f), 0f, 0.42f, metal, siding);
+            PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/radio.fbx", pos + new Vector3(-1.0f, 0.83f, -1.5f), -25f, 0.26f, wood, metal);
+            PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/bookcaseClosedDoors.fbx", pos + new Vector3(-4.6f, 0.05f, -0.5f), 90f, 1.90f, wood, wood);
             PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/kitchenFridge.fbx", pos + new Vector3(3.8f, 0.05f, -4.2f), 180f, 1.85f, metal, metal);
+            PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/cardboardBoxClosed.fbx", pos + new Vector3(-4.4f, 0.05f, -4.9f), 12f, 0.48f, wood, wood);
 
             PlaceWorldContainer(
                 containersRoot, "Assets/Art/Prefabs/Valley/Prop_FirstAidLocker.prefab",
@@ -503,7 +513,7 @@ namespace Coldfall.Editor.Setup
 
             // Parked rural vehicles on Cross Street:
             PlacePackProp(buildingsRoot, "Assets/Art/Packs/Vehicles/truck.fbx", TerrainPos(10f, 28f), 14f, 1.95f, rust, metal, addCollider: true);
-            PlacePackProp(buildingsRoot, "Assets/Art/Packs/Vehicles/police.fbx", TerrainPos(-6f, 42f), -32f, 1.65f, metal, rust, addCollider: true);
+            PlacePackProp(buildingsRoot, "Assets/Art/Packs/Vehicles/ambulance.fbx", TerrainPos(-6f, 42f), -32f, 2.20f, metal, rust, addCollider: true);
         }
 
         private static void BuildEastcutQuarryAndNarrows(
@@ -533,8 +543,8 @@ namespace Coldfall.Editor.Setup
                 new[] { "ice_auger", "fishing_tackle", "duffel_bag", "leather_boots_wool_socks" });
 
             var roadblockPos = TerrainPos(14f, -530f);
-            PlacePackProp(buildingsRoot, "Assets/Art/Packs/Vehicles/police.fbx", roadblockPos + new Vector3(-3.2f, 0f, 0f), 64f, 1.65f, metal, rust, addCollider: true);
-            PlacePackProp(buildingsRoot, "Assets/Art/Packs/Vehicles/suv.fbx", roadblockPos + new Vector3(3.4f, 0f, 4.5f), -52f, 1.80f, rust, metal, addCollider: true);
+            PlacePackProp(buildingsRoot, "Assets/Art/Packs/Vehicles/ambulance.fbx", roadblockPos + new Vector3(-3.2f, 0f, 0f), 64f, 2.20f, metal, rust, addCollider: true);
+            PlacePackProp(buildingsRoot, "Assets/Art/Packs/Vehicles/truck.fbx", roadblockPos + new Vector3(3.4f, 0f, 4.5f), -52f, 1.95f, rust, metal, addCollider: true);
         }
 
         private static void BuildSealedCountyFairground(
@@ -572,7 +582,7 @@ namespace Coldfall.Editor.Setup
             PlacePackProp(fgRoot, "Assets/Art/Packs/Vehicles/ambulance.fbx", emsPos, -18f, 2.35f, metal, rust, addCollider: true);
             PlaceWorldContainer(
                 containersRoot, "Assets/Art/Prefabs/Valley/Prop_FirstAidLocker.prefab",
-                emsPos + new Vector3(-1.4f, 0.85f, 0f),
+                emsPos + new Vector3(-2.65f, 0.05f, -1.0f),
                 "county_fairground_gate_ems_truck", "Fairground Gate EMS Rear Cabinet", "county_fairground", 4.5f, false, false, false,
                 new[] { "sterile_bandage", "antiseptic_bottle", "suture_kit", "print_clinic_leaflet" });
         }
@@ -589,6 +599,13 @@ namespace Coldfall.Editor.Setup
             var shellsRoot = new GameObject("SealedBuildingShells").transform;
             shellsRoot.SetParent(buildingsRoot, false);
             var shellPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/Valley/Prop_SealedBuildingShell.prefab");
+            // Licensed CC0 town houses (Quaternius, re-materialled) replace the box shell where available.
+            var townPrefabs = new List<GameObject>();
+            foreach (var townPath in LicensedAssetIntegrator.TownBuildingPrefabPaths())
+            {
+                var tp = AssetDatabase.LoadAssetAtPath<GameObject>(townPath);
+                if (tp != null) townPrefabs.Add(tp);
+            }
 
             var shells = ValleyBuildingsCatalog.SealedShells;
             for (var i = 0; i < Mathf.Min(28, shells.Count); i++)
@@ -607,7 +624,8 @@ namespace Coldfall.Editor.Setup
                     pos.y = ValleyTopologyAndLandmarks.SampleTerrainHeight(pos.x, pos.z);
                 }
 
-                var go = (GameObject)PrefabUtility.InstantiatePrefab(shellPrefab, shellsRoot);
+                var chosen = townPrefabs.Count > 0 ? townPrefabs[(i * 5 + 3) % townPrefabs.Count] : shellPrefab;
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(chosen, shellsRoot);
                 go.name = s.Id;
                 go.transform.position = pos;
                 go.transform.rotation = Quaternion.Euler(0f, (i % 4) * 90f, 0f);
@@ -632,13 +650,22 @@ namespace Coldfall.Editor.Setup
                 var pine = tt % 2 == 0;
                 PlacePackProp(
                     forestRoot,
-                    pine ? "Assets/Art/Packs/Nature/tree_pineDefaultA.fbx" : "Assets/Art/Packs/Nature/tree_oak.fbx",
+                    pine
+                        ? (tt % 4 == 0 ? "Assets/Art/Packs/Nature/tree_pineTallA_detailed.fbx" : "Assets/Art/Packs/Nature/tree_pineRoundA.fbx")
+                        : (tt % 4 == 1 ? "Assets/Art/Packs/Nature/tree_oak_fall.fbx" : "Assets/Art/Packs/Nature/tree_detailed_fall.fbx"),
                     TerrainPos(p.x, p.y),
                     (tt * 67f) % 360f,
-                    pine ? 9.2f : 7.8f,
+                    pine ? 9.5f : 7.8f,
                     bark,
                     pine ? pineMat : oakMat);
             }
+
+            // Ground clutter kept clear of roads/walkways (firewood stacks, boulders, weathered fences):
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/log_stack.fbx", TerrainPos(-61.5f, -189f), 90f, 0.95f, bark, wood);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/rock_largeA.fbx", TerrainPos(-66f, -184f), 32f, 1.1f, concrete, concrete);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/rock_largeC.fbx", TerrainPos(-18f, 6f), 115f, 0.95f, concrete, concrete);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/fence_planks.fbx", TerrainPos(-49.5f, -191.5f), 0f, 1.2f, wood, wood);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/fence_planks.fbx", TerrainPos(-60.5f, -191.5f), 0f, 1.2f, wood, wood);
 
             for (var t = 0; t < 110; t++)
             {
@@ -658,8 +685,8 @@ namespace Coldfall.Editor.Setup
 
                 var isPine = tx < -120f || tz > 180f || (t % 2 == 0);
                 var fbx = isPine
-                    ? "Assets/Art/Packs/Nature/tree_pineDefaultA.fbx"
-                    : "Assets/Art/Packs/Nature/tree_oak.fbx";
+                    ? (t % 4 == 0 ? "Assets/Art/Packs/Nature/tree_pineTallA_detailed.fbx" : "Assets/Art/Packs/Nature/tree_pineRoundA.fbx")
+                    : (t % 4 == 1 ? "Assets/Art/Packs/Nature/tree_oak_fall.fbx" : "Assets/Art/Packs/Nature/tree_detailed_fall.fbx");
                 var foliage = isPine ? pineMat : oakMat;
                 var h = isPine ? 8.5f + (t % 4) * 1.4f : 7.2f + (t % 3) * 1.2f;
                 PlacePackProp(forestRoot, fbx, TerrainPos(tx, tz), (t * 47f) % 360f, h, bark, foliage);
@@ -694,6 +721,7 @@ namespace Coldfall.Editor.Setup
 
             Box("Floor", origin + new Vector3(0f, 0.08f, 0f), new Vector3(size.x, 0.16f, size.z), floorMat, root.transform).isStatic = true;
             Box("CeilingRoof", origin + new Vector3(0f, h + 0.12f, 0f), new Vector3(size.x + 0.6f, 0.24f, size.z + 0.6f), trimMat, root.transform).isStatic = true;
+            AddPitchedRoofAndTrims(root.transform, origin, size, wallMat);
 
             // West wall (solid) & East wall (back window opening for Rule 1 second entry):
             Box("Wall_West", origin + new Vector3(-hx, h * 0.5f, 0f), new Vector3(0.24f, h, size.z), wallMat, root.transform).isStatic = true;
@@ -719,6 +747,115 @@ namespace Coldfall.Editor.Setup
             CreateThermalPortal($"{name}_Portal_Chokepoint", origin + new Vector3(0f, 1.1f, 0.8f), frontRoom, rearRoom, PortalState.Open, 2.0f, root.transform, addBarricadeView: false);
 
             return root;
+        }
+
+        private static Mesh _unitGableMesh;
+
+        /// <summary>
+        /// Pitched slate roof with gable ends, door/window headers and painted trim posts so every
+        /// enterable shell reads as a house silhouette (docs/07, 7.1 silhouette-first rule).
+        /// </summary>
+        private static void AddPitchedRoofAndTrims(Transform parent, Vector3 origin, Vector3 size, Material wallMat)
+        {
+            var roofMat = ColdfallMaterialLibraryBuilder.LoadMaterial("Mat_Roof") ?? wallMat;
+            var trimMat = ColdfallMaterialLibraryBuilder.LoadMaterial("Mat_PaintedTrim") ?? wallMat;
+            var hx = size.x * 0.5f;
+            var hz = size.z * 0.5f;
+            var h = size.y;
+
+            _unitGableMesh ??= LoadOrBuildUnitGableMesh();
+            var ridgeAlongX = size.x >= size.z;
+            var span = ridgeAlongX ? size.z : size.x;
+            var length = ridgeAlongX ? size.x : size.z;
+            var roofGo = new GameObject("PitchedRoof");
+            roofGo.transform.SetParent(parent, false);
+            roofGo.transform.position = origin + new Vector3(0f, h + 0.24f, 0f);
+            roofGo.transform.rotation = ridgeAlongX ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
+            roofGo.transform.localScale = new Vector3(span + 0.9f, Mathf.Clamp(span * 0.36f, 1.4f, 4.2f), length + 0.9f);
+            roofGo.AddComponent<MeshFilter>().sharedMesh = _unitGableMesh;
+            roofGo.AddComponent<MeshRenderer>().sharedMaterials = new[] { roofMat, wallMat };
+            roofGo.isStatic = true;
+
+            // Door header (front opening becomes a 2.2 m doorway) and painted posts.
+            var doorHalf = hx * 0.16f;
+            Box("DoorHeader", origin + new Vector3(0f, (h + 2.2f) * 0.5f, -hz), new Vector3(doorHalf * 2f + 0.1f, h - 2.2f, 0.24f), wallMat, parent).isStatic = true;
+            Box("DoorPost_L", origin + new Vector3(-doorHalf, 1.1f, -hz - 0.06f), new Vector3(0.12f, 2.2f, 0.12f), trimMat, parent).isStatic = true;
+            Box("DoorPost_R", origin + new Vector3(doorHalf, 1.1f, -hz - 0.06f), new Vector3(0.12f, 2.2f, 0.12f), trimMat, parent).isStatic = true;
+            Box("DoorLintel", origin + new Vector3(0f, 2.26f, -hz - 0.06f), new Vector3(doorHalf * 2f + 0.24f, 0.12f, 0.12f), trimMat, parent).isStatic = true;
+
+            // East window header + frame (opening 0.9 - 2.1 m).
+            var winHalf = hz * 0.1f;
+            Box("WindowHeader", origin + new Vector3(hx, (h + 2.1f) * 0.5f, 0f), new Vector3(0.24f, h - 2.1f, winHalf * 2f + 0.1f), wallMat, parent).isStatic = true;
+            Box("WindowSill", origin + new Vector3(hx + 0.06f, 0.92f, 0f), new Vector3(0.14f, 0.08f, winHalf * 2f + 0.24f), trimMat, parent).isStatic = true;
+            Box("WindowFrameTop", origin + new Vector3(hx + 0.06f, 2.12f, 0f), new Vector3(0.12f, 0.1f, winHalf * 2f + 0.2f), trimMat, parent).isStatic = true;
+
+            // Corner boards.
+            foreach (var c in new[] { new Vector2(-hx, -hz), new Vector2(hx, -hz), new Vector2(-hx, hz), new Vector2(hx, hz) })
+            {
+                Box("CornerBoard", origin + new Vector3(c.x, h * 0.5f, c.y), new Vector3(0.3f, h, 0.3f), trimMat, parent).isStatic = true;
+            }
+        }
+
+        private static Mesh LoadOrBuildUnitGableMesh()
+        {
+            const string path = "Assets/Art/Valley/Meshes/UnitGableRoof.asset";
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            // Ridge along Z, eaves at x = +-0.5, y in [0, 1]. Submesh 0: two slopes, submesh 1: gable ends.
+            var v = new List<Vector3>();
+            var n = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var slopes = new List<int>();
+            var gables = new List<int>();
+
+            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, List<int> tris)
+            {
+                var normal = Vector3.Cross(b - a, d - a).normalized;
+                var i = v.Count;
+                v.Add(a); v.Add(b); v.Add(c); v.Add(d);
+                for (var k = 0; k < 4; k++) n.Add(normal);
+                uv.Add(new Vector2(0, 0)); uv.Add(new Vector2(0, 1)); uv.Add(new Vector2(1, 1)); uv.Add(new Vector2(1, 0));
+                tris.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
+            }
+
+            void Tri(Vector3 a, Vector3 b, Vector3 c, List<int> tris)
+            {
+                var normal = Vector3.Cross(b - a, c - a).normalized;
+                var i = v.Count;
+                v.Add(a); v.Add(b); v.Add(c);
+                for (var k = 0; k < 3; k++) n.Add(normal);
+                uv.Add(new Vector2(0, 0)); uv.Add(new Vector2(0.5f, 1)); uv.Add(new Vector2(1, 0));
+                tris.AddRange(new[] { i, i + 1, i + 2 });
+            }
+
+            var eL0 = new Vector3(-0.5f, 0f, -0.5f); var eL1 = new Vector3(-0.5f, 0f, 0.5f);
+            var eR0 = new Vector3(0.5f, 0f, -0.5f); var eR1 = new Vector3(0.5f, 0f, 0.5f);
+            var r0 = new Vector3(0f, 1f, -0.5f); var r1 = new Vector3(0f, 1f, 0.5f);
+            // Clockwise front faces (Unity): normal = cross(b - a, c - a).
+            Quad(eL1, r1, r0, eL0, slopes);  // west slope
+            Quad(eR0, r0, r1, eR1, slopes);  // east slope
+            Tri(eL0, r0, eR0, gables);       // south gable
+            Tri(eR1, r1, eL1, gables);       // north gable
+            // Soffit underside so the eave reads from below.
+            Quad(eL0, eR0, eR1, eL1, gables);
+
+            var mesh = new Mesh { name = "UnitGableRoof" };
+            mesh.SetVertices(v);
+            mesh.SetNormals(n);
+            mesh.SetUVs(0, uv);
+            var colors = new Color[v.Count];
+            for (var i = 0; i < colors.Length; i++) colors[i] = Color.white;
+            mesh.colors = colors;
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(slopes, 0);
+            mesh.SetTriangles(gables, 1);
+            mesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
         }
 
         private static ThermalVolumeComponent CreateThermalRoom(
@@ -820,7 +957,8 @@ namespace Coldfall.Editor.Setup
                 if (vfxPrefab != null)
                 {
                     var vfx = (GameObject)PrefabUtility.InstantiatePrefab(vfxPrefab, go.transform);
-                    vfx.transform.localPosition = Vector3.up * 0.25f;
+                    // Seat embers & flame emitter directly on the hearth logs (fire host sits at y + 0.45 m).
+                    vfx.transform.localPosition = new Vector3(0f, -0.34f, 0f);
                 }
 
                 // Reserved #E08A2E warm human fire point light (docs/07, 7.3 & 7.7).

@@ -12,7 +12,8 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
-  m_InvalidKeywords: []
+  m_InvalidKeywords:
+  - _TRIPLANAR_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 1
   m_DoubleSidedGI: 0
@@ -24,15 +25,22 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 7e6a9256261194e4f91491d2554d8439, type: 3}
+        m_Texture: {fileID: 2800000, guid: 34ff7a417e9f5844e81a272865e5a451, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: 38aef7b337194b44dbf83b37d5cd800c, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Smoothness: 0.16
+    - _BumpScale: 1
+    - _Smoothness: 0.14
     - _SnowReceive: 0.45
+    - _TileMetres: 2.4
+    - _Triplanar: 1
     m_Colors:
-    - _BaseColor: {r: 0.49019608, g: 0.49803922, b: 0.45490196, a: 1}
+    - _BaseColor: {r: 0.88, g: 0.9, b: 0.88, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

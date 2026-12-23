@@ -49,6 +49,7 @@ namespace Coldfall.Editor.Tools
             Directory.CreateDirectory(FramesOutputDir);
 
             // Rebuild HallowValley.unity so the warm hearth light and town trees are fresh.
+            LicensedAssetIntegrator.EnsureIntegrated();
             HallowValleySceneSetup.BuildValleyScene();
             EditorSceneManager.OpenScene(HallowValleySceneSetup.ValleyScenePath, OpenSceneMode.Single);
 
@@ -91,8 +92,9 @@ namespace Coldfall.Editor.Tools
                 ? (GameObject)PrefabUtility.InstantiatePrefab(crowbarPrefab, rightArm.transform)
                 : new GameObject("Crowbar");
             crowbar.transform.SetParent(rightArm.transform, false);
-            crowbar.transform.localPosition = new Vector3(-0.02f, 0.05f, 0.12f);
-            crowbar.transform.localRotation = Quaternion.Euler(14f, -6f, 4f);
+            // Classic upright first-person guard pose: handle in bottom-right fist, gooseneck hook angled forward-up.
+            crowbar.transform.localPosition = new Vector3(0.06f, 0.08f, 0.22f);
+            crowbar.transform.localRotation = Quaternion.Euler(-52f, -12f, 16f);
 
             var leftArm = armPrefab != null
                 ? (GameObject)PrefabUtility.InstantiatePrefab(armPrefab, camGo.transform)
@@ -131,6 +133,7 @@ namespace Coldfall.Editor.Tools
             var cardReport = ConditionCard.Build(coreTemp, needs, garments, simClock, null, null, null, profs);
 
             var hearthLight = FindHearthPointLight();
+            var fireParticles = Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
             var tex = new Texture2D(Width, Height, TextureFormat.RGB24, mipChain: false);
             var prevActive = RenderTexture.active;
@@ -140,7 +143,20 @@ namespace Coldfall.Editor.Tools
                 for (var frame = 0; frame < TotalFrames; frame++)
                 {
                     var t = frame / (float)Fps;
-                    const float dt = 1f / Fps;
+
+                    // Advance fire/spore particle systems deterministically during offline D3D11 capture.
+                    if (t < 8.5f || (t >= 19.0f && t < 24.5f))
+                    {
+                        for (var p = 0; p < fireParticles.Length; p++)
+                        {
+                            if (fireParticles[p] != null)
+                            {
+                                var main = fireParticles[p].main;
+                                main.useUnscaledTime = true;
+                                fireParticles[p].Simulate(1.5f + t, withChildren: true, restart: true, fixedTimeStep: true);
+                            }
+                        }
+                    }
 
                     // Flicker the #E08A2E shelter hearth light organically.
                     if (hearthLight != null)
@@ -209,13 +225,14 @@ namespace Coldfall.Editor.Tools
                         }
                         else
                         {
-                            // Walk south out the front doorway (-55.0, -191.0) into misty autumn Mill Row:
+                            // Walk south out the front doorway (-55.0, -191.0) into misty autumn Mill Row, turning east only once outside:
                             var u = Mathf.SmoothStep(0f, 1f, (t - 5.6f) / 2.4f);
-                            baseEye = Vector3.Lerp(TerrainAt(-55.0f, -188.2f), TerrainAt(-54.8f, -194.0f), u) + Vector3.up * 1.64f;
+                            baseEye = Vector3.Lerp(TerrainAt(-55.0f, -188.6f), TerrainAt(-55.0f, -194.8f), u) + Vector3.up * 1.64f;
+                            var panEast = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((u - 0.55f) / 0.45f));
                             lookTarget = Vector3.Lerp(
-                                TerrainAt(-55.0f, -195.0f) + Vector3.up * 1.5f,
-                                TerrainAt(18f, -192f) + Vector3.up * 6.5f,
-                                u);
+                                TerrainAt(-55.0f, -198.0f) + Vector3.up * 1.5f,
+                                TerrainAt(18f, -194f) + Vector3.up * 6.0f,
+                                panEast);
                             promptOverlay = t < 6.3f ? "[E] Open Front Door (Careful - 4 m)" : null;
                         }
 
@@ -274,7 +291,7 @@ namespace Coldfall.Editor.Tools
                         {
                             // Struck by full-charge Crowbar at lt = 5.8s (t = 13.8s)!
                             var downTime = lt - 5.8f;
-                            SampleClipSafe(downTime < 0.45f ? clipDown : clipDead, walkerActor, Mathf.Min(0.58f, downTime), loop: false);
+                            SampleClipSafe(downTime < 0.25f ? clipDown : clipDead, walkerActor, downTime < 0.25f ? downTime : (downTime - 0.25f) * 1.3f, loop: false);
                             SetZombieSlump(walkerActor, Mathf.Clamp01(downTime * 2.5f));
                             if (spawnedBlood1 == null && bloodPrefab != null)
                             {
@@ -307,7 +324,7 @@ namespace Coldfall.Editor.Tools
                         {
                             // Second full-charge Crowbar blow fells Fresh at lt = 9.4s (t = 17.4s)!
                             var dtDead = lt - 9.4f;
-                            SampleClipSafe(clipDead, freshActor, Mathf.Min(0.58f, dtDead), loop: false);
+                            SampleClipSafe(clipDead, freshActor, dtDead * 1.3f, loop: false);
                             SetZombieSlump(freshActor, Mathf.Clamp01(dtDead * 2.5f));
                             if (spawnedBlood2 == null && bloodPrefab != null)
                             {
@@ -479,7 +496,32 @@ namespace Coldfall.Editor.Tools
 
         private static void SampleClipSafe(AnimationClip clip, GameObject target, float time, bool loop = true)
         {
-            if (clip == null || target == null)
+            if (target == null)
+            {
+                return;
+            }
+
+            // Licensed rigged zombie: map the authored clip vocabulary onto the model's clips.
+            if (target.TryGetComponent<ZombieModelAnimator>(out var zma) && clip != null)
+            {
+                var n = clip.name;
+                var speed = 1f;
+                ZombieModelClip mapped;
+                if (n.Contains("Dead")) { mapped = ZombieModelClip.Death; }
+                else if (n.Contains("Knockdown")) { mapped = ZombieModelClip.HitReact; }
+                else if (n.Contains("Alert")) { mapped = ZombieModelClip.HitReact; speed = 0.8f; }
+                else if (n.Contains("Crawl")) { mapped = ZombieModelClip.Crawl; }
+                else if (n.Contains("Run")) { mapped = ZombieModelClip.Run; }
+                else if (n.Contains("Slow")) { mapped = ZombieModelClip.Walk; speed = 0.6f; }
+                else if (n.Contains("Walk")) { mapped = ZombieModelClip.Walk; }
+                else if (n.Contains("Grapple") || n.Contains("Attack")) { mapped = ZombieModelClip.Attack; }
+                else { mapped = ZombieModelClip.Idle; }
+
+                zma.Sample(mapped, time * speed, loop && mapped != ZombieModelClip.Death);
+                return;
+            }
+
+            if (clip == null)
             {
                 return;
             }
@@ -522,6 +564,19 @@ namespace Coldfall.Editor.Tools
 
             var smrs = z.GetComponentsInChildren<SkinnedMeshRenderer>();
             var mpb = new MaterialPropertyBlock();
+
+            if (z.TryGetComponent<ZombieModelAnimator>(out var zma))
+            {
+                if (System.Enum.TryParse<ZombieClothingSet>(clothSet, out var set))
+                {
+                    zma.ApplyClothing(set);
+                }
+
+                if (kind == ZombieVariantKind.Bloated && zma.ModelRoot != null)
+                {
+                    zma.ModelRoot.localScale = Vector3.Scale(zma.ModelRoot.localScale, new Vector3(1.2f, 1f, 1.2f));
+                }
+            }
             for (var i = 0; i < smrs.Length; i++)
             {
                 if (smrs[i].sharedMesh != null && smrs[i].sharedMesh.blendShapeCount >= 2)
