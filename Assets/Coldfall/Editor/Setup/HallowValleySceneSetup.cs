@@ -660,12 +660,22 @@ namespace Coldfall.Editor.Setup
                     pine ? pineMat : oakMat);
             }
 
-            // Ground clutter kept clear of roads/walkways (firewood stacks, boulders, weathered fences):
+            // Ground clutter kept clear of roads/walkways (firewood stacks, crates, weathered fences, debris):
             PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/log_stack.fbx", TerrainPos(-61.5f, -189f), 90f, 0.95f, bark, wood);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/log_stack.fbx", TerrainPos(-47.5f, -183f), 0f, 0.85f, bark, wood);
             PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/rock_largeA.fbx", TerrainPos(-66f, -184f), 32f, 1.1f, concrete, concrete);
             PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/rock_largeC.fbx", TerrainPos(-18f, 6f), 115f, 0.95f, concrete, concrete);
             PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/fence_planks.fbx", TerrainPos(-49.5f, -191.5f), 0f, 1.2f, wood, wood);
             PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/fence_planks.fbx", TerrainPos(-60.5f, -191.5f), 0f, 1.2f, wood, wood);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/fence_planksDouble.fbx", TerrainPos(-44f, -191.5f), 0f, 1.2f, wood, wood);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Street/debrisWood.fbx", TerrainPos(-50f, -196f), 28f, 0.45f, wood, wood);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Street/debrisWood.fbx", TerrainPos(2f, 22f), -42f, 0.5f, wood, wood);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Street/ironFence.fbx", TerrainPos(-16f, 44f), 0f, 1.4f, metal, metal);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Street/ironFenceDamaged.fbx", TerrainPos(-11f, 44f), 6f, 1.4f, metal, metal);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Furniture/cardboardBoxClosed.fbx", TerrainPos(19f, 44f), 18f, 0.55f, wood, wood);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Furniture/cardboardBoxOpen.fbx", TerrainPos(20.2f, 44.3f), -30f, 0.48f, wood, wood);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/stump_old.fbx", TerrainPos(-63f, -181f), 45f, 0.65f, bark, wood);
+            PlacePackProp(forestRoot, "Assets/Art/Packs/Street/lanternGlass.fbx", TerrainPos(-53.2f, -191.4f), 0f, 0.36f, metal, metal);
 
             for (var t = 0; t < 110; t++)
             {
@@ -742,7 +752,8 @@ namespace Coldfall.Editor.Setup
             frontRoom = CreateThermalRoom($"{name}_FrontVolume", origin + new Vector3(0f, h * 0.5f, -hz * 0.45f), new Vector3(size.x - 0.3f, h, size.z * 0.52f), insulation, root.transform);
             rearRoom = CreateThermalRoom($"{name}_RearVolume", origin + new Vector3(0f, h * 0.5f, hz * 0.48f), new Vector3(size.x - 0.3f, h, size.z * 0.46f), insulation, root.transform);
 
-            CreateThermalPortal($"{name}_Portal_FrontDoor", origin + new Vector3(0f, 1.1f, -hz), frontRoom, null, PortalState.Closed, 2.0f, root.transform, addBarricadeView: true);
+            var frontPortal = CreateThermalPortal($"{name}_Portal_FrontDoor", origin + new Vector3(0f, 1.1f, -hz), frontRoom, null, PortalState.Closed, 2.0f, root.transform, addBarricadeView: true);
+            CreateHingedDoorLeaf($"{name}_HingedFrontDoor", origin + new Vector3(-hx * 0.16f, 0f, -hz), hx * 0.32f, 2.18f, trimMat, frontPortal, root.transform);
             CreateThermalPortal($"{name}_Portal_EastWindow", origin + new Vector3(hx, 1.35f, 0f), frontRoom, null, PortalState.Boarded, 1.3f, root.transform, addBarricadeView: true);
             CreateThermalPortal($"{name}_Portal_Chokepoint", origin + new Vector3(0f, 1.1f, 0.8f), frontRoom, rearRoom, PortalState.Open, 2.0f, root.transform, addBarricadeView: false);
 
@@ -860,6 +871,39 @@ namespace Coldfall.Editor.Setup
             mesh.RecalculateBounds();
             AssetDatabase.CreateAsset(mesh, path);
             return mesh;
+        }
+
+        private static void CreateHingedDoorLeaf(
+            string name,
+            Vector3 hingeWorldPos,
+            float width,
+            float height,
+            Material doorMat,
+            ThermalPortalComponent portal,
+            Transform parent)
+        {
+            var pivotGo = new GameObject(name);
+            pivotGo.transform.SetParent(parent, false);
+            pivotGo.transform.position = hingeWorldPos;
+
+            var leaf = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            leaf.name = "DoorLeaf";
+            leaf.transform.SetParent(pivotGo.transform, false);
+            leaf.transform.localPosition = new Vector3(width * 0.5f, height * 0.5f, 0f);
+            leaf.transform.localScale = new Vector3(Mathf.Max(0.95f, width), height, 0.08f);
+            leaf.GetComponent<MeshRenderer>().sharedMaterial = doorMat;
+
+            var knob = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            knob.name = "DoorKnob";
+            if (knob.TryGetComponent<Collider>(out var kCol)) UnityEngine.Object.DestroyImmediate(kCol);
+            knob.transform.SetParent(pivotGo.transform, false);
+            knob.transform.localPosition = new Vector3(Mathf.Max(0.8f, width - 0.14f), 1.02f, -0.07f);
+            knob.transform.localScale = Vector3.one * 0.09f;
+            var metalMat = ColdfallMaterialLibraryBuilder.LoadMaterial("Mat_TrimMetal") ?? doorMat;
+            knob.GetComponent<MeshRenderer>().sharedMaterial = metalMat;
+
+            var door = pivotGo.AddComponent<InteractableDoor>();
+            door.Configure(pivotGo.transform, portal, angle: 95f, open: false);
         }
 
         private static ThermalVolumeComponent CreateThermalRoom(
@@ -1172,9 +1216,10 @@ namespace Coldfall.Editor.Setup
 
         private static void CreatePlayableFirstPersonSurvivor()
         {
-            var spawnPos = TerrainPos(-53f, -183f) + Vector3.up * 0.15f;
+            // First-frame storytelling: spawn inside the warm Mill Row front room facing the lit fireplace.
+            var spawnPos = TerrainPos(-54.6f, -187.8f) + Vector3.up * 0.15f;
             var body = new GameObject("Player");
-            body.transform.position = spawnPos;
+            body.transform.SetPositionAndRotation(spawnPos, Quaternion.Euler(0f, -86f, 0f));
 
             var controller = body.AddComponent<CharacterController>();
             controller.radius = 0.3f;

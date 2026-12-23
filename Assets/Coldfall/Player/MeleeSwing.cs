@@ -134,6 +134,9 @@ namespace Coldfall.Player
         /// <summary>True if the last completed swing was cancelled by hitting the environment.</summary>
         public bool LastSwingClipped { get; private set; }
 
+        /// <summary>When true (e.g., shotgun equipped), Left-Click does not start a melee swing.</summary>
+        public bool SuppressSwing { get; set; }
+
         /// <summary>Replaces the input source. Mirrors <see cref="FirstPersonController.SetInput"/>.</summary>
         public void SetInput(IPlayerInput input)
         {
@@ -274,7 +277,7 @@ namespace Coldfall.Player
             switch (_state)
             {
                 case SwingState.Ready:
-                    if (_input.AttackHeld && !IsBlocked())
+                    if (!SuppressSwing && _input.AttackHeld && !IsBlocked())
                     {
                         _state = SwingState.Charging;
                         _charge = 0f;

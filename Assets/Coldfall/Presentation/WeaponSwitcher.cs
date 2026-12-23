@@ -24,6 +24,24 @@ namespace Coldfall.Presentation
         public bool IsShotgunEquipped => _activeSlot == 3;
         public int ShotgunShells => combat != null ? combat.ShotgunShellsRemaining : 0;
 
+        public bool OwnsSlot(int index)
+        {
+            var session = ColdfallGameSession.Current;
+            if (session == null || session.Inventory == null)
+            {
+                return index == 0;
+            }
+
+            return index switch
+            {
+                0 => session.Inventory.CountById("crowbar") > 0 || true, // starter fallback
+                1 => session.Inventory.CountById("hatchet") > 0 || session.Inventory.CountById("fire_axe") > 0,
+                2 => session.Inventory.CountById("kitchen_knife") > 0,
+                3 => session.Inventory.CountById("shotgun") > 0 || ShotgunShells > 0,
+                _ => false,
+            };
+        }
+
         public void Configure(Transform[] models, MeleeSwing meleeSwing, PlayerCombatAndInteraction combatComp)
         {
             slotModels = models ?? new Transform[4];
@@ -58,6 +76,12 @@ namespace Coldfall.Presentation
             else if (kb.digit2Key.wasPressedThisFrame) SelectSlot(1);
             else if (kb.digit3Key.wasPressedThisFrame) SelectSlot(2);
             else if (kb.digit4Key.wasPressedThisFrame) SelectSlot(3);
+
+            // When Shotgun is equipped in slot 4, Left-Click fires it directly (no hidden F key needed!).
+            if (IsShotgunEquipped && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && combat != null)
+            {
+                combat.TryFireShotgunFromClick();
+            }
         }
 
         public void SelectSlot(int index)
@@ -65,6 +89,13 @@ namespace Coldfall.Presentation
             index = Mathf.Clamp(index, 0, 3);
             if (index == _activeSlot)
             {
+                return;
+            }
+
+            if (!OwnsSlot(index))
+            {
+                ColdfallGameSession.Current?.ShowToast(
+                    ColdfallLocale.T($"{ColdfallLocale.WeaponName(index)} sende yok!", $"You don't have {ColdfallLocale.WeaponName(index)}!"));
                 return;
             }
 
@@ -94,15 +125,18 @@ namespace Coldfall.Presentation
                 }
             }
 
-            if (melee != null && activeTransform != null)
+            if (melee != null)
             {
-                melee.SetActiveWeapon(activeTransform, index switch
+                melee.SuppressSwing = index == 3;
+                if (activeTransform != null)
                 {
-                    1 => 1.25f, // Hatchet
-                    2 => 0.75f, // Kitchen knife (fast)
-                    3 => 0.45f, // Shotgun butt stock if swung
-                    _ => 1.00f, // Crowbar
-                });
+                    melee.SetActiveWeapon(activeTransform, index switch
+                    {
+                        1 => 1.25f, // Hatchet
+                        2 => 0.75f, // Kitchen knife (fast)
+                        _ => 1.00f, // Crowbar
+                    });
+                }
             }
 
             if (playSound && _audio != null && _swapClip != null)

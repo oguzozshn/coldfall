@@ -28,6 +28,7 @@ namespace Coldfall.Presentation
         private FireComponent _focusedFire;
         private ThermalPortalComponent _focusedPortal;
         private DamGeneratorComponent _focusedGenerator;
+        private InteractableDoor _focusedDoor;
 
         private bool _inventoryOpen;
         private bool _clothingOpen;
@@ -150,6 +151,7 @@ namespace Coldfall.Presentation
             _focusedFire = null;
             _focusedPortal = null;
             _focusedGenerator = null;
+            _focusedDoor = null;
 
             var cam = Camera.main;
             if (cam == null)
@@ -159,6 +161,7 @@ namespace Coldfall.Presentation
 
             if (Physics.Raycast(cam.transform.position, cam.transform.forward, out var hit, InteractRayDistanceMetres))
             {
+                _focusedDoor = hit.collider.GetComponentInParent<InteractableDoor>();
                 _focusedContainer = hit.collider.GetComponentInParent<WorldContainerComponent>();
                 _focusedFire = hit.collider.GetComponentInParent<FireComponent>();
                 _focusedPortal = hit.collider.GetComponentInParent<ThermalPortalComponent>();
@@ -274,7 +277,11 @@ namespace Coldfall.Presentation
 
             if (kb.eKey.wasPressedThisFrame && !UiInputGate.GameplayBlocked)
             {
-                if (_focusedContainer != null && _focusedContainer.Container != null)
+                if (_focusedDoor != null)
+                {
+                    _focusedDoor.Toggle();
+                }
+                else if (_focusedContainer != null && _focusedContainer.Container != null)
                 {
                     if (_focusedContainer.Container.IsSearched)
                     {
@@ -469,7 +476,7 @@ namespace Coldfall.Presentation
 
         private void DrawCrosshair(Color warmColor)
         {
-            var interactable = _focusedContainer != null || _focusedFire != null || _focusedPortal != null || _focusedGenerator != null;
+            var interactable = _focusedDoor != null || _focusedContainer != null || _focusedFire != null || _focusedPortal != null || _focusedGenerator != null;
             var cx = Screen.width * 0.5f;
             var cy = Screen.height * 0.5f;
             var sz = interactable ? 6f : 4f;
@@ -695,10 +702,18 @@ namespace Coldfall.Presentation
         private void DrawContextualPromptAndWorldActionRing()
         {
             string prompt = null;
-            if (_focusedContainer != null && _focusedContainer.Container != null)
+            if (_focusedDoor != null)
+            {
+                prompt = _focusedDoor.IsOpen
+                    ? ColdfallLocale.T("[E] Kapıyı Kapat", "[E] Close Door")
+                    : ColdfallLocale.T("[E] Kapıyı Aç", "[E] Open Door");
+            }
+            else if (_focusedContainer != null && _focusedContainer.Container != null)
             {
                 var c = _focusedContainer.Container;
-                prompt = c.IsSearched ? $"[E] Open {c.DisplayName}" : $"[Hold E] Search {c.DisplayName}";
+                prompt = c.IsSearched
+                    ? ColdfallLocale.T($"[E] {c.DisplayName} Aç", $"[E] Open {c.DisplayName}")
+                    : ColdfallLocale.T($"[E basılı tut] {c.DisplayName} Ara", $"[Hold E] Search {c.DisplayName}");
 
                 if (c.IsSearchInProgress && Camera.main != null)
                 {
@@ -718,13 +733,15 @@ namespace Coldfall.Presentation
             }
             else if (_focusedFire != null)
             {
-                prompt = _focusedFire.IsLit ? "[E] Fire Actions (Cook / Boil / Fuel)" : "[E] Light Stove / Fireplace";
+                prompt = _focusedFire.IsLit
+                    ? ColdfallLocale.T("[E] Ateş İşlemleri (Pişir / Kaynat / Odun Ekle)", "[E] Fire Actions (Cook / Boil / Fuel)")
+                    : ColdfallLocale.T("[E] Şömine / Sobayı Yak", "[E] Light Stove / Fireplace");
             }
             else if (_focusedGenerator != null && _focusedGenerator.Simulation != null)
             {
                 prompt = _focusedGenerator.Simulation.IsRestored
-                    ? "[E] Dam Diesel Generator"
-                    : "[E] Inspect Broken Generator (Governor + Wrench + Diesel)";
+                    ? ColdfallLocale.T("[E] Baraj Dizel Jeneratörü", "[E] Dam Diesel Generator")
+                    : ColdfallLocale.T("[E] Bozuk Jeneratörü İncele (Regülatör + Anahtar + Dizel)", "[E] Inspect Broken Generator (Governor + Wrench + Diesel)");
             }
 
             if (!string.IsNullOrEmpty(prompt))
@@ -769,13 +786,13 @@ namespace Coldfall.Presentation
 
             GUILayout.Space(6f);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Drop Pack [G]", _stBtn, GUILayout.Height(28f)))
+            if (GUILayout.Button(ColdfallLocale.T("Çantayı Bırak [G]", "Drop Pack [G]"), _stBtn, GUILayout.Height(28f)))
             {
                 inv.DropPack();
                 session.SyncInventoryGarmentsToPlayer();
             }
 
-            if (GUILayout.Button("Clothing [K]", _stBtn, GUILayout.Height(28f)))
+            if (GUILayout.Button(ColdfallLocale.T("Kıyafetler [K]", "Clothing [K]"), _stBtn, GUILayout.Height(28f)))
             {
                 _inventoryOpen = false;
                 _clothingOpen = true;
@@ -797,7 +814,7 @@ namespace Coldfall.Presentation
             var allItems = inv.FlattenAllItems();
             if (allItems.Count == 0)
             {
-                GUILayout.Label("Your pack is empty.", _stBody);
+                GUILayout.Label(ColdfallLocale.T("Çantan boş.", "Your pack is empty."), _stBody);
             }
 
             for (var i = 0; i < allItems.Count; i++)
@@ -808,13 +825,13 @@ namespace Coldfall.Presentation
                 GUILayout.Label($"{item.Spec.DisplayName}{countSuffix}", _stBody);
                 GUILayout.Label($"{item.TotalWeightKg:F2} kg", _stSmall, GUILayout.Width(58f));
 
-                if (GUILayout.Button("Info", _stBtn, GUILayout.Width(48f), GUILayout.Height(24f)))
+                if (GUILayout.Button(ColdfallLocale.T("Bilgi", "Info"), _stBtn, GUILayout.Width(48f), GUILayout.Height(24f)))
                 {
                     _examinedItem = item;
                     _notebookOpen = false;
                 }
 
-                if (item.Spec.IsClothing && GUILayout.Button("Wear", _stBtnPrimary, GUILayout.Width(54f), GUILayout.Height(24f)))
+                if (item.Spec.IsClothing && GUILayout.Button(ColdfallLocale.T("Giy", "Wear"), _stBtnPrimary, GUILayout.Width(54f), GUILayout.Height(24f)))
                 {
                     inv.EquipClothing(item);
                     session.SyncInventoryGarmentsToPlayer();
@@ -822,14 +839,14 @@ namespace Coldfall.Presentation
                 }
 
                 if ((item.Spec.Category == ItemCategory.Food || item.Spec.Category == ItemCategory.Drink || item.Spec.Category == ItemCategory.Medical || item.Spec.HasTag(ItemTags.Manual) || item.Spec.HasTag(ItemTags.RecipePrint))
-                    && GUILayout.Button("Use", _stBtnPrimary, GUILayout.Width(48f), GUILayout.Height(24f)))
+                    && GUILayout.Button(ColdfallLocale.T("Kullan", "Use"), _stBtnPrimary, GUILayout.Width(56f), GUILayout.Height(24f)))
                 {
                     session.ConsumeInventoryItem(item);
                     break;
                 }
 
                 if (_openedContainer != null && _openedContainer.Container != null
-                    && GUILayout.Button("Store", _stBtn, GUILayout.Width(54f), GUILayout.Height(24f)))
+                    && GUILayout.Button(ColdfallLocale.T("Koy", "Store"), _stBtn, GUILayout.Width(54f), GUILayout.Height(24f)))
                 {
                     if (_openedContainer.Container.TryDeposit(item))
                     {
@@ -892,7 +909,7 @@ namespace Coldfall.Presentation
                     var ci = c.Items[i];
                     GUILayout.BeginHorizontal(_stCard);
                     GUILayout.Label($"{ci.Spec.DisplayName} x{ci.StackCount}  ({ci.TotalWeightKg:F2} kg)", _stBody);
-                    if (GUILayout.Button("Take", _stBtnPrimary, GUILayout.Width(60f), GUILayout.Height(24f)))
+                    if (GUILayout.Button(ColdfallLocale.T("Al", "Take"), _stBtnPrimary, GUILayout.Width(60f), GUILayout.Height(24f)))
                     {
                         c.TryTake(ci, inv, count: 1, allowOverload: true);
                         break;
@@ -905,27 +922,27 @@ namespace Coldfall.Presentation
             }
             else if (_focusedFire != null && _focusedFire.Fire != null)
             {
-                GUILayout.Label("FIRE ACTIONS", _stHeader);
-                if (!_focusedFire.IsLit && inv.HasItemWithTag(ItemTags.HeatSource) && GUILayout.Button("Light Fire", _stBtnPrimary, GUILayout.Height(30f)))
+                GUILayout.Label(ColdfallLocale.T("ATEŞ İŞLEMLERİ", "FIRE ACTIONS"), _stHeader);
+                if (!_focusedFire.IsLit && inv.HasItemWithTag(ItemTags.HeatSource) && GUILayout.Button(ColdfallLocale.T("Ateşi Yak", "Light Fire"), _stBtnPrimary, GUILayout.Height(30f)))
                 {
                     _focusedFire.Fire.Light();
                 }
 
-                if (inv.CountById("dry_firewood") > 0 && GUILayout.Button("Add Dry Firewood (+1.0 kg)", _stBtn, GUILayout.Height(30f)))
+                if (inv.CountById("dry_firewood") > 0 && GUILayout.Button(ColdfallLocale.T("Kuru Odun Ekle (+1.0 kg)", "Add Dry Firewood (+1.0 kg)"), _stBtn, GUILayout.Height(30f)))
                 {
                     if (inv.ConsumeById("dry_firewood", 1)) _focusedFire.Fire.AddFuel(1.0f);
                 }
 
-                if (_focusedFire.IsLit && GUILayout.Button("Extinguish", _stBtnDanger, GUILayout.Height(30f)))
+                if (_focusedFire.IsLit && GUILayout.Button(ColdfallLocale.T("Söndür", "Extinguish"), _stBtnDanger, GUILayout.Height(30f)))
                 {
                     _focusedFire.Fire.Extinguish();
                 }
             }
             else
             {
-                GUILayout.Label("NEARBY", _stHeader);
+                GUILayout.Label(ColdfallLocale.T("YAKINDAKİLER", "NEARBY"), _stHeader);
                 GUILayout.BeginVertical(_stCard);
-                GUILayout.Label("Look at a cabinet, workbench, fireplace or generator within 2.5 m and press [E] to interact.", _stBody);
+                GUILayout.Label(ColdfallLocale.T("2.5 m içindeki dolap, tezgâh, kapı, şömine veya jeneratöre bakıp [E] tuşuna bas.", "Look at a cabinet, workbench, door, fireplace or generator within 2.5 m and press [E]."), _stBody);
                 GUILayout.EndVertical();
             }
 
@@ -939,7 +956,7 @@ namespace Coldfall.Presentation
             GUILayout.Label($"CRAFTING ({activeCtx})", _stHeader);
             if (contextRecipes.Count == 0)
             {
-                GUILayout.Label("No recipes available with current items/station.", _stSmall);
+                GUILayout.Label(ColdfallLocale.T("Mevcut eşyalarla yapılabilecek tarif yok.", "No recipes available with current items/station."), _stSmall);
             }
             else
             {
@@ -983,8 +1000,8 @@ namespace Coldfall.Presentation
                     GUILayout.Label(
                         $"{worn.Spec.DisplayName}  ·  Ins {worn.EffectiveInsulation:F1}  ·  Wet {(int)(worn.Wetness * 100f)}%  ·  Cond {(int)(worn.Condition * 100f)}%",
                         _stBody);
-                    if (GUILayout.Button("Info", _stBtn, GUILayout.Width(52f), GUILayout.Height(24f))) _hoveredGarment = worn;
-                    if (GUILayout.Button("Remove", _stBtnDanger, GUILayout.Width(72f), GUILayout.Height(24f)))
+                    if (GUILayout.Button(ColdfallLocale.T("Bilgi", "Info"), _stBtn, GUILayout.Width(52f), GUILayout.Height(24f))) _hoveredGarment = worn;
+                    if (GUILayout.Button(ColdfallLocale.T("Çıkar", "Remove"), _stBtnDanger, GUILayout.Width(72f), GUILayout.Height(24f)))
                     {
                         session.Inventory.UnequipClothing(slot);
                         session.SyncInventoryGarmentsToPlayer();
@@ -992,7 +1009,7 @@ namespace Coldfall.Presentation
                 }
                 else
                 {
-                    GUILayout.Label("(empty)", _stSmall);
+                    GUILayout.Label(ColdfallLocale.T("(boş)", "(empty)"), _stSmall);
                 }
 
                 GUILayout.EndHorizontal();
@@ -1039,7 +1056,7 @@ namespace Coldfall.Presentation
                 }
             }
 
-            if (GUILayout.Button("Mark Here", _stBtnPrimary, GUILayout.Height(26f)))
+            if (GUILayout.Button(ColdfallLocale.T("Burayı İşaretle", "Mark Here"), _stBtnPrimary, GUILayout.Height(26f)))
             {
                 var p = _player.transform.position;
                 session.PaperMap.TryPlacePencilMarker(_selectedMapGlyph, new float2(p.x, p.z), new float3(p.x, p.y, p.z), session.Calendar.EffectiveWeather);
@@ -1104,12 +1121,12 @@ namespace Coldfall.Presentation
                 SetPaused(false);
             }
 
-            if (GUILayout.Button("SAVE GAME [F5]", _stBtn, GUILayout.Height(36f)))
+            if (GUILayout.Button(ColdfallLocale.T("KAYDET [F5]", "SAVE GAME [F5]"), _stBtn, GUILayout.Height(36f)))
             {
-                session.SaveNow("Game saved");
+                session.SaveNow(ColdfallLocale.T("Oyun kaydedildi", "Game saved"));
             }
 
-            if (GUILayout.Button("SAVE & QUIT", _stBtnDanger, GUILayout.Height(36f)))
+            if (GUILayout.Button(ColdfallLocale.T("KAYDET & ÇIK", "SAVE & QUIT"), _stBtnDanger, GUILayout.Height(36f)))
             {
                 session.SaveCurrentRunOnQuit();
                 Application.Quit();
@@ -1119,9 +1136,9 @@ namespace Coldfall.Presentation
             GUILayout.Space(6f);
 
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("CONTROLS & GOAL", _stBtn, GUILayout.Height(30f))) _controlsOpen = true;
-            if (GUILayout.Button("NEW RUN", _stBtn, GUILayout.Height(30f))) { _pauseMenuOpen = false; _traitSelectOpen = true; }
-            if (GUILayout.Button("MAIN MENU", _stBtn, GUILayout.Height(30f)))
+            if (GUILayout.Button(ColdfallLocale.T("KONTROLLER & AMAÇ", "CONTROLS & GOAL"), _stBtn, GUILayout.Height(30f))) _controlsOpen = true;
+            if (GUILayout.Button(ColdfallLocale.T("YENİ OYUN", "NEW RUN"), _stBtn, GUILayout.Height(30f))) { _pauseMenuOpen = false; _traitSelectOpen = true; }
+            if (GUILayout.Button(ColdfallLocale.T("ANA MENÜ", "MAIN MENU"), _stBtn, GUILayout.Height(30f)))
             {
                 session.SaveNow("Progress saved");
                 _pauseMenuOpen = false;
@@ -1134,7 +1151,7 @@ namespace Coldfall.Presentation
             GUILayout.EndHorizontal();
             GUILayout.Space(12f);
 
-            GUILayout.Label("DISPLAY & ACCESSIBILITY", _stHeader);
+            GUILayout.Label(ColdfallLocale.T("GÖRÜNTÜ & ERİŞİLEBİLİRLİK", "DISPLAY & ACCESSIBILITY"), _stHeader);
             _pauseScroll = GUILayout.BeginScrollView(_pauseScroll);
             _showMinimalHud = GUILayout.Toggle(_showMinimalHud, "  Show compact vital bars & objective HUD", _stToggle);
             a.VisualSoundIndicators = GUILayout.Toggle(a.VisualSoundIndicators, "  Visual sound directional indicators", _stToggle);
@@ -1173,29 +1190,42 @@ namespace Coldfall.Presentation
             var rect = new Rect(Screen.width * 0.5f - 290f, Screen.height * 0.5f - 220f, 580f, 440f);
             DrawBorderedPanel(rect, _texPanel, _texAccent);
             GUILayout.BeginArea(new Rect(rect.x + 22f, rect.y + 18f, rect.width - 44f, rect.height - 36f));
-            GUILayout.Label("HOW TO SURVIVE — CONTROLS & GOAL", _stHeader);
+            GUILayout.Label(ColdfallLocale.T("NASIL HAYATTA KALINIR — KONTROLLER & AMAÇ", "HOW TO SURVIVE — CONTROLS & GOAL"), _stHeader);
             GUILayout.Space(6f);
             GUILayout.Label(
-                "• Goal: Survive Hallow Valley. Autumn decays day by day — power fails around Day 6-8, deep Winter hits on Day 20.\n" +
-                "• Threats: Cold, wetness, starvation, dehydration, and sound-hunting zombies. Avoid bites: only 4 antifungal vials exist in the whole region.\n" +
-                "• Combat: Hold Left-Click to charge the crowbar, release to swing. Right-Click shoves zombies away.",
+                ColdfallLocale.T(
+                    "• Amaç: Hallow Valley'de hayatta kal. Elektrik 6-8. günde kesilir, ağır kış 20. günde bastırır.\n" +
+                    "• Tehditler: Soğuk, ıslaklık, açlık, susuzluk ve ses/görüntüyle avlanan zombiler. Isırılma: bölgede yalnızca 4 antifungal ampul var.\n" +
+                    "• Dövüş: Sol tıkı basılı tutup bırakarak yakın dövüş saldırısı yap. Sağ tık zombiyi iter. [4] Pompalı seçiliyken Sol Tık ateş eder.",
+                    "• Goal: Survive Hallow Valley. Autumn decays day by day — power fails around Day 6-8, deep Winter hits on Day 20.\n" +
+                    "• Threats: Cold, wetness, starvation, dehydration, and zombies hunting by sight and sound. Avoid bites: only 4 antifungal vials exist.\n" +
+                    "• Combat: Hold Left-Click to charge melee, release to swing. Right-Click shoves. With [4] Shotgun equipped, Left-Click fires."),
                 _stBody);
             GUILayout.Space(10f);
-            GUILayout.Label("KEYBINDINGS", _stHeader);
+            GUILayout.Label(ColdfallLocale.T("TUŞLAR", "KEYBINDINGS"), _stHeader);
             GUILayout.Label(
-                "WASD / Shift / Ctrl  —  Move / Sprint / Crouch\n" +
-                "Mouse                —  Look (locked during play, auto-free in menus)\n" +
-                "Left Click (hold)    —  Charge & release melee swing\n" +
-                "Right Click          —  Shove / interrupt grapple\n" +
-                "E (tap / hold)       —  Interact / Search container / Board window\n" +
-                "Tab or I             —  Inventory & Crafting\n" +
-                "K / M / C            —  Clothing layers / Paper Map / Condition Card\n" +
-                "G                    —  Drop backpack instantly\n" +
-                "F                    —  Emergency shotgun (very loud!)\n" +
-                "F5 / Esc             —  Quick save / Pause menu",
+                ColdfallLocale.T(
+                    "WASD / Shift / Ctrl  —  Hareket / Koş / Çömel\n" +
+                    "Fare                 —  Bakış (menülerde otomatik serbest)\n" +
+                    "1 / 2 / 3 / 4        —  Silah değiştir (Levye / Balta / Bıçak / Pompalı)\n" +
+                    "Sol Tık / Sağ Tık    —  Saldırı (Pompalı ateş) / İtme\n" +
+                    "E (bas / basılı tut) —  Kapı aç-kapa / Dolap ara / Etkileşim\n" +
+                    "Tab veya I           —  Envanter ve Üretim\n" +
+                    "K / M / C            —  Kıyafetler / Kâğıt Harita / Durum Kartı\n" +
+                    "G                    —  Çantayı yere bırak\n" +
+                    "F5 / Esc             —  Hızlı kayıt / Duraklat",
+                    "WASD / Shift / Ctrl  —  Move / Sprint / Crouch\n" +
+                    "Mouse                —  Look (auto-free in menus)\n" +
+                    "1 / 2 / 3 / 4        —  Switch weapon (Crowbar / Hatchet / Knife / Shotgun)\n" +
+                    "LMB / RMB            —  Attack (Fire Shotgun) / Shove\n" +
+                    "E (tap / hold)       —  Open-Close door / Search cabinet / Interact\n" +
+                    "Tab or I             —  Inventory & Crafting\n" +
+                    "K / M / C            —  Clothing / Paper Map / Condition Card\n" +
+                    "G                    —  Drop backpack\n" +
+                    "F5 / Esc             —  Quick save / Pause"),
                 _stSmall);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("BACK", _stBtnPrimary, GUILayout.Height(34f)))
+            if (GUILayout.Button(ColdfallLocale.T("GERİ", "BACK"), _stBtnPrimary, GUILayout.Height(34f)))
             {
                 _controlsOpen = false;
             }
@@ -1207,20 +1237,20 @@ namespace Coldfall.Presentation
             var rect = new Rect(Screen.width * 0.5f - 250f, Screen.height * 0.5f - 180f, 500f, 360f);
             DrawBorderedPanel(rect, _texPanel, _texAccent);
             GUILayout.BeginArea(new Rect(rect.x + 22f, rect.y + 18f, rect.width - 44f, rect.height - 36f));
-            GUILayout.Label("CHOOSE YOUR BACKGROUND", _stHeader);
+            GUILayout.Label(ColdfallLocale.T("GEÇMİŞİNİ SEÇ", "CHOOSE YOUR BACKGROUND"), _stHeader);
             GUILayout.Space(8f);
 
-            if (GUILayout.Button("Nothing in particular  (+10% practice everywhere)", _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.NothingInParticular);
+            if (GUILayout.Button(ColdfallLocale.TraitName(StartingTrait.NothingInParticular), _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.NothingInParticular);
             GUILayout.Space(4f);
-            if (GUILayout.Button("Carpenter  (Carpentry Lv 2)", _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.Carpenter);
+            if (GUILayout.Button(ColdfallLocale.TraitName(StartingTrait.Carpenter), _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.Carpenter);
             GUILayout.Space(4f);
-            if (GUILayout.Button("Nurse  (First Aid Lv 2)", _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.Nurse);
+            if (GUILayout.Button(ColdfallLocale.TraitName(StartingTrait.Nurse), _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.Nurse);
             GUILayout.Space(4f);
-            if (GUILayout.Button("Line Cook  (Cooking Lv 2)", _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.LineCook);
+            if (GUILayout.Button(ColdfallLocale.TraitName(StartingTrait.LineCook), _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.LineCook);
             GUILayout.Space(4f);
-            if (GUILayout.Button("Hunter  (Outdoorsman Lv 2)", _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.Hunter);
+            if (GUILayout.Button(ColdfallLocale.TraitName(StartingTrait.Hunter), _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.Hunter);
             GUILayout.Space(10f);
-            if (GUILayout.Button("CANCEL", _stBtnDanger, GUILayout.Height(30f))) _traitSelectOpen = false;
+            if (GUILayout.Button(ColdfallLocale.T("İPTAL", "CANCEL"), _stBtnDanger, GUILayout.Height(30f))) _traitSelectOpen = false;
 
             GUILayout.EndArea();
         }
@@ -1238,13 +1268,15 @@ namespace Coldfall.Presentation
             var rect = new Rect(Screen.width * 0.5f - 250f, 80f, 500f, 165f);
             DrawBorderedPanel(rect, _texPanel, _texDanger);
             GUILayout.BeginArea(new Rect(rect.x + 18f, rect.y + 14f, rect.width - 36f, rect.height - 28f));
-            GUILayout.Label("THE SKIN IS BROKEN — YOU HAVE BEEN BITTEN", _stHeader);
+            GUILayout.Label(ColdfallLocale.T("DERİ YIRTILDI — ISIRILDIN", "THE SKIN IS BROKEN — YOU HAVE BEEN BITTEN"), _stHeader);
             GUILayout.Space(6f);
             GUILayout.Label(
-                "Systemic fungal infection is certain. First injectable antifungal dose must be taken within 24 hours, followed by two doses 24 h apart while resting indoors.",
+                ColdfallLocale.T(
+                    "Sistemik mantar enfeksiyonu kesin. İlk antifungal ampul 24 saat içinde, ardından 24'er saat arayla 2 doz daha kapalı mekânda dinlenerek yapılmalı.",
+                    "Systemic fungal infection is certain. First injectable antifungal dose must be taken within 24 hours, followed by two doses 24 h apart while resting indoors."),
                 _stBody);
             GUILayout.Space(10f);
-            if (GUILayout.Button("ACKNOWLEDGE", _stBtnDanger, GUILayout.Height(32f)))
+            if (GUILayout.Button(ColdfallLocale.T("ANLADIM", "ACKNOWLEDGE"), _stBtnDanger, GUILayout.Height(32f)))
             {
                 _biteModalDismissed = true;
                 _player.Bite.AcknowledgeBiteNotification();
@@ -1280,7 +1312,7 @@ namespace Coldfall.Presentation
             var rect = new Rect(Screen.width * 0.5f - 260f, Screen.height * 0.5f - 180f, 520f, 360f);
             DrawBorderedPanel(rect, _texPanel, _texDanger);
             GUILayout.BeginArea(new Rect(rect.x + 22f, rect.y + 18f, rect.width - 44f, rect.height - 36f));
-            GUILayout.Label("YOU ARE DEAD — SAVE DELETED", _stTitle);
+            GUILayout.Label(ColdfallLocale.T("ÖLDÜN — KAYIT SİLİNDİ", "YOU ARE DEAD — SAVE DELETED"), _stTitle);
             GUILayout.Space(8f);
             if (session.LastDeathSummary != null)
             {
@@ -1288,7 +1320,7 @@ namespace Coldfall.Presentation
             }
 
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("START NEW RUN", _stBtnPrimary, GUILayout.Height(38f)))
+            if (GUILayout.Button(ColdfallLocale.T("YENİ OYUN BAŞLAT", "START NEW RUN"), _stBtnPrimary, GUILayout.Height(38f)))
             {
                 _traitSelectOpen = true;
                 session.StartNewRun(session.Proficiencies.Trait);

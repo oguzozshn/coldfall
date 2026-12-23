@@ -295,6 +295,8 @@ namespace Coldfall.Presentation
             Inventory.TryAdd(ItemCatalog.Instantiate("water_bottle_clean"));
             Inventory.TryAdd(ItemCatalog.Instantiate("canned_beans"));
             Inventory.TryAdd(crowbar);
+            Inventory.TryAdd(ItemCatalog.Instantiate("kitchen_knife"));
+            Inventory.TryAdd(ItemCatalog.Instantiate("dry_firewood"));
             Inventory.TryAdd(ItemCatalog.Instantiate("tourist_map"));
             Inventory.TryAdd(ItemCatalog.Instantiate("controls_notepad"));
             Inventory.TryAdd(ItemCatalog.Instantiate("known_recipes_notebook"));

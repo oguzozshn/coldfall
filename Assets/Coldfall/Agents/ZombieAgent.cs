@@ -135,6 +135,17 @@ namespace Coldfall.Agents
                 ? noiseWorld.Scent.SampleGradient(pos3)
                 : float3.zero;
 
+            var sightRange = Mathf.Clamp(
+                WeatherTable.For(weatherState).VisibilityMetres * 0.22f * Brain.EffectiveSightMultiplier,
+                4f,
+                22f);
+            var canSee = GrappleWorldRegistry.CanSeeTarget(
+                pos + Vector3.up * 1.55f,
+                transform.forward,
+                sightRange,
+                halfConeDegrees: 58f,
+                out var seenPos);
+
             Brain.Step(dt, new ZombieBrainInput
             {
                 Position = pos3,
@@ -143,7 +154,8 @@ namespace Coldfall.Agents
                 Weather = weatherState,
                 IsIndoors = indoors,
                 Heard = heard,
-                TargetVisible = false,
+                TargetVisible = canSee,
+                VisibleTargetPosition = canSee ? new float3(seenPos.x, seenPos.y, seenPos.z) : float3.zero,
                 ScentDirection = scent,
             }, noiseWorld?.Buffer);
 

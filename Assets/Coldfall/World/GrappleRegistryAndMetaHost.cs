@@ -79,5 +79,70 @@ namespace Coldfall.World
 
             return false;
         }
+
+        /// <summary>
+        /// Checks whether an agent at <paramref name="eyePos"/> looking along <paramref name="forward"/>
+        /// has an unobstructed line-of-sight within its forward cone to any registered target.
+        /// Walls and closed doors block sight via <see cref="Physics.Linecast"/>.
+        /// </summary>
+        public static bool CanSeeTarget(
+            Vector3 eyePos,
+            Vector3 forward,
+            float maxDistanceMetres,
+            float halfConeDegrees,
+            out Vector3 targetPosition)
+        {
+            targetPosition = Vector3.zero;
+            if (maxDistanceMetres <= 0.1f || Targets.Count == 0)
+            {
+                return false;
+            }
+
+            var maxSq = maxDistanceMetres * maxDistanceMetres;
+            var minDot = Mathf.Cos(halfConeDegrees * Mathf.Deg2Rad);
+            var fwdFlat = new Vector3(forward.x, 0f, forward.z);
+            if (fwdFlat.sqrMagnitude < 1e-4f)
+            {
+                fwdFlat = Vector3.forward;
+            }
+            fwdFlat.Normalize();
+
+            for (var i = 0; i < Targets.Count; i++)
+            {
+                var target = Targets[i];
+                if (target == null)
+                {
+                    continue;
+                }
+
+                var chest = target.Position + Vector3.up * 1.15f;
+                var delta = chest - eyePos;
+                if (delta.sqrMagnitude > maxSq)
+                {
+                    continue;
+                }
+
+                var dirFlat = new Vector3(delta.x, 0f, delta.z);
+                if (dirFlat.sqrMagnitude > 0.04f && Vector3.Dot(fwdFlat, dirFlat.normalized) < minDot)
+                {
+                    continue;
+                }
+
+                // Ignore trigger volumes; solid walls and closed hinged doors block sight cleanly.
+                if (Physics.Linecast(eyePos, chest, out var hit, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    var hitDistSq = (hit.point - eyePos).sqrMagnitude;
+                    if (hitDistSq < delta.sqrMagnitude - 0.35f)
+                    {
+                        continue;
+                    }
+                }
+
+                targetPosition = target.Position;
+                return true;
+            }
+
+            return false;
+        }
     }
 }

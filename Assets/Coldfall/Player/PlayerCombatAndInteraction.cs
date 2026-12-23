@@ -219,11 +219,21 @@ namespace Coldfall.Player
             }
         }
 
+        /// <summary>Public entry point for Left-Click firing when the shotgun is held in slot 4.</summary>
+        public void TryFireShotgunFromClick()
+        {
+            if (shotgunShellsRemaining > 0 && !Grapple.IsActive && !UiInputGate.GameplayBlocked)
+            {
+                FireEmergencyShotgun();
+            }
+        }
+
         private void FireEmergencyShotgun()
         {
             shotgunShellsRemaining--;
             NoiseWorld.Current?.Emit(transform.position, NoiseRadius.Shotgun, NoiseType.Gunshot);
-            _controller.AddViewPunch(-11f, 3.5f);
+            _controller.AddViewPunch(-6.5f, 2.2f);
+            PlayShotgunBlastAudio();
 
             if (viewTransform == null)
             {
@@ -255,6 +265,33 @@ namespace Coldfall.Player
                     target.ReceiveHit(shotgunDamage / 36f, hit.point);
                 }
             }
+        }
+
+        private void PlayShotgunBlastAudio()
+        {
+            var src = GetComponent<AudioSource>();
+            if (src == null)
+            {
+                src = gameObject.AddComponent<AudioSource>();
+                src.spatialBlend = 0f;
+            }
+
+            const int sr = 22050;
+            const int count = (int)(sr * 0.42f);
+            var data = new float[count];
+            var rng = new System.Random(4409);
+            for (var i = 0; i < count; i++)
+            {
+                var u = i / (float)count;
+                var env = Mathf.Pow(1f - u, 1.85f);
+                var boom = Mathf.Sin(u * 2f * Mathf.PI * 62f * (1f - u * 0.4f)) * 0.7f;
+                var blast = (float)(rng.NextDouble() * 2.0 - 1.0) * 0.9f;
+                data[i] = Mathf.Clamp((boom + blast) * env, -1f, 1f);
+            }
+
+            var clip = AudioClip.Create("ShotgunBlast", count, 1, sr, stream: false);
+            clip.SetData(data, 0);
+            src.PlayOneShot(clip, 0.95f);
         }
 
         private void OnGUI()
