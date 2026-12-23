@@ -783,11 +783,15 @@ namespace Coldfall.Editor.Setup
             Box("DoorPost_R", origin + new Vector3(doorHalf, 1.1f, -hz - 0.06f), new Vector3(0.12f, 2.2f, 0.12f), trimMat, parent).isStatic = true;
             Box("DoorLintel", origin + new Vector3(0f, 2.26f, -hz - 0.06f), new Vector3(doorHalf * 2f + 0.24f, 0.12f, 0.12f), trimMat, parent).isStatic = true;
 
-            // East window header + frame (opening 0.9 - 2.1 m).
+            // East window header + frame + recessed dark glass pane (opening 0.9 - 2.1 m).
             var winHalf = hz * 0.1f;
+            var glassMat = ColdfallMaterialLibraryBuilder.LoadMaterial("Mat_WindowGlass") ?? trimMat;
             Box("WindowHeader", origin + new Vector3(hx, (h + 2.1f) * 0.5f, 0f), new Vector3(0.24f, h - 2.1f, winHalf * 2f + 0.1f), wallMat, parent).isStatic = true;
             Box("WindowSill", origin + new Vector3(hx + 0.06f, 0.92f, 0f), new Vector3(0.14f, 0.08f, winHalf * 2f + 0.24f), trimMat, parent).isStatic = true;
             Box("WindowFrameTop", origin + new Vector3(hx + 0.06f, 2.12f, 0f), new Vector3(0.12f, 0.1f, winHalf * 2f + 0.2f), trimMat, parent).isStatic = true;
+            var glassPane = Box("WindowGlassPane", origin + new Vector3(hx, 1.52f, 0f), new Vector3(0.04f, 1.12f, winHalf * 1.9f), glassMat, parent);
+            if (glassPane.TryGetComponent<Collider>(out var glassCol)) UnityEngine.Object.DestroyImmediate(glassCol);
+            glassPane.isStatic = true;
 
             // Corner boards.
             foreach (var c in new[] { new Vector2(-hx, -hz), new Vector2(hx, -hz), new Vector2(-hx, hz), new Vector2(hx, hz) })
@@ -1194,18 +1198,34 @@ namespace Coldfall.Editor.Setup
             serialized.FindProperty("cameraRig").objectReferenceValue = rig.transform;
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
-            var crowbarPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/Items/Weapon_Crowbar.prefab");
-            var weapon = crowbarPrefab != null
-                ? (GameObject)PrefabUtility.InstantiatePrefab(crowbarPrefab, rig.transform)
-                : new GameObject("Weapon_Crowbar");
-            weapon.name = "Weapon";
-            weapon.transform.SetParent(rig.transform, worldPositionStays: false);
-            weapon.transform.localPosition = new Vector3(0.28f, -0.26f, 0.42f);
-            weapon.transform.localRotation = Quaternion.Euler(12f, -16f, 6f);
+            var weaponPaths = new[]
+            {
+                "Assets/Art/Prefabs/Items/Weapon_Crowbar.prefab",
+                "Assets/Art/Prefabs/Items/Weapon_Hatchet.prefab",
+                "Assets/Art/Prefabs/Items/Weapon_KitchenKnife.prefab",
+                "Assets/Art/Prefabs/Items/Weapon_Shotgun.prefab",
+            };
+            var slotTransforms = new Transform[weaponPaths.Length];
+            for (var w = 0; w < weaponPaths.Length; w++)
+            {
+                var wp = AssetDatabase.LoadAssetAtPath<GameObject>(weaponPaths[w]);
+                var wGo = wp != null
+                    ? (GameObject)PrefabUtility.InstantiatePrefab(wp, rig.transform)
+                    : new GameObject($"WeaponSlot_{w}");
+                wGo.name = $"WeaponSlot_{w}";
+                wGo.transform.SetParent(rig.transform, worldPositionStays: false);
+                wGo.transform.localPosition = new Vector3(0.28f, -0.26f, 0.42f);
+                wGo.transform.localRotation = Quaternion.Euler(12f, -16f, 6f);
+                wGo.SetActive(w == 0);
+                slotTransforms[w] = wGo.transform;
+            }
+
+            var weapon = slotTransforms[0].gameObject;
 
             body.AddComponent<SurvivalCharacter>();
             body.AddComponent<ConditionCardView>();
-            body.AddComponent<PlayerCombatAndInteraction>().Configure(cameraGo.transform);
+            var combatComp = body.AddComponent<PlayerCombatAndInteraction>();
+            combatComp.Configure(cameraGo.transform);
 
             rig.AddComponent<ConditionScreenEffects>();
             rig.AddComponent<BreathAndLensEffects>();
@@ -1236,6 +1256,8 @@ namespace Coldfall.Editor.Setup
             meleeSerialized.FindProperty("weapon").objectReferenceValue = weapon.transform;
             meleeSerialized.FindProperty("controller").objectReferenceValue = fps;
             meleeSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+            body.AddComponent<WeaponSwitcher>().Configure(slotTransforms, melee, combatComp);
         }
 
         private static void PlaceWorldContainer(

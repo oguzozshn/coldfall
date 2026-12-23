@@ -178,6 +178,7 @@ namespace Coldfall.Presentation
 
                 if (_focusedContainer.Container.IsSearched)
                 {
+                    session.OnboardingSearchedContainer = true;
                     _openedContainer = _focusedContainer;
                     _inventoryOpen = true;
                 }
@@ -362,6 +363,7 @@ namespace Coldfall.Presentation
             {
                 DrawObjectiveAndClockStrip(session);
                 DrawBottomLeftVitalsHud(warmColor, dangerColor);
+                DrawWeaponQuickBar(warmColor);
             }
 
             if (_player.Bite.IsInfected && !_biteModalDismissed)
@@ -398,25 +400,36 @@ namespace Coldfall.Presentation
         {
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _texOverlayDim);
 
-            var panelW = 460f;
+            // Top-right TR/EN language switch
+            if (GUI.Button(new Rect(Screen.width - 116f, 18f, 96f, 30f), ColdfallLocale.IsTR ? "EN / TR" : "TR / EN", _stBtn))
+            {
+                ColdfallLocale.Toggle();
+            }
+
+            var panelW = 470f;
             var leftX = 72f;
             var topY = Mathf.Max(48f, (Screen.height - 470f) * 0.5f);
 
             GUI.Label(new Rect(leftX, topY, panelW, 64f), "COLDFALL", _stTitle);
-            GUI.Label(new Rect(leftX + 2f, topY + 60f, panelW, 24f), "HALLOW VALLEY  ·  SURVIVAL HORROR", _stSubtitle);
+            GUI.Label(new Rect(leftX + 2f, topY + 60f, panelW, 24f), ColdfallLocale.T("HALLOW VALLEY  ·  HAYATTA KALMA KORKUSU", "HALLOW VALLEY  ·  SURVIVAL HORROR"), _stSubtitle);
 
             var goalRect = new Rect(leftX, topY + 102f, panelW, 96f);
             DrawBorderedPanel(goalRect, _texPanel, _texBorder);
-            GUI.Label(new Rect(goalRect.x + 14f, goalRect.y + 10f, goalRect.width - 28f, 20f), "YOUR GOAL", _stHeader);
+            GUI.Label(new Rect(goalRect.x + 14f, goalRect.y + 10f, goalRect.width - 28f, 20f), ColdfallLocale.T("AMACIN", "YOUR GOAL"), _stHeader);
             GUI.Label(
                 new Rect(goalRect.x + 14f, goalRect.y + 32f, goalRect.width - 28f, 56f),
-                "Survive the valley before deep winter arrives on Day 20. Stay warm, dry and fed — search houses for tools and fuel, avoid zombie bites (only 4 antifungal vials exist).",
+                ColdfallLocale.T(
+                    "20. günde bastıracak ağır kıştan önce vadiye tutun. Isın, kurulan, yiyecek ve araç bul — zombi ısırıklarından kaçın (bölgede sadece 4 antifungal ampul var).",
+                    "Survive the valley before deep winter arrives on Day 20. Stay warm, dry and fed — search houses for tools and fuel, avoid zombie bites (only 4 antifungal vials exist)."),
                 _stBody);
 
             var btnY = topY + 218f;
             if (session.HasSavedRun)
             {
-                if (GUI.Button(new Rect(leftX, btnY, panelW, 44f), "CONTINUE RUN", _stBtnPrimary))
+                var label = string.IsNullOrEmpty(session.SavedRunLabel)
+                    ? ColdfallLocale.T("DEVAM ET", "CONTINUE RUN")
+                    : ColdfallLocale.T($"DEVAM ET  ({session.SavedRunLabel})", $"CONTINUE RUN  ({session.SavedRunLabel})");
+                if (GUI.Button(new Rect(leftX, btnY, panelW, 44f), label, _stBtnPrimary))
                 {
                     if (!session.ContinueSavedRun())
                     {
@@ -427,28 +440,30 @@ namespace Coldfall.Presentation
                 btnY += 54f;
             }
 
-            if (GUI.Button(new Rect(leftX, btnY, panelW, 44f), "NEW RUN", session.HasSavedRun ? _stBtn : _stBtnPrimary))
+            if (GUI.Button(new Rect(leftX, btnY, panelW, 44f), ColdfallLocale.T("YENİ OYUN", "NEW RUN"), session.HasSavedRun ? _stBtn : _stBtnPrimary))
             {
                 _controlsOpen = false;
                 _traitSelectOpen = true;
             }
 
             btnY += 54f;
-            if (GUI.Button(new Rect(leftX, btnY, panelW, 40f), "CONTROLS & HOW TO SURVIVE", _stBtn))
+            if (GUI.Button(new Rect(leftX, btnY, panelW, 40f), ColdfallLocale.T("KONTROLLER & NASIL OYNANIR", "CONTROLS & HOW TO SURVIVE"), _stBtn))
             {
                 _traitSelectOpen = false;
                 _controlsOpen = true;
             }
 
             btnY += 50f;
-            if (GUI.Button(new Rect(leftX, btnY, panelW, 40f), "QUIT", _stBtnDanger))
+            if (GUI.Button(new Rect(leftX, btnY, panelW, 40f), ColdfallLocale.T("ÇIKIŞ", "QUIT"), _stBtnDanger))
             {
                 Application.Quit();
             }
 
             GUI.Label(
-                new Rect(leftX, Screen.height - 40f, 680f, 24f),
-                "WASD Move  ·  Mouse Look  ·  LMB Charge Attack  ·  RMB Shove  ·  E Interact  ·  Tab Inventory  ·  F5 Save  ·  Esc Pause",
+                new Rect(leftX, Screen.height - 40f, 760f, 24f),
+                ColdfallLocale.T(
+                    "WASD Hareket · Fare Bakış · Sol Tık Vur · Sağ Tık İt · 1-4 Silah · E Etkileşim · Tab Envanter · F5 Kaydet · Esc Menü",
+                    "WASD Move · Mouse Look · LMB Charge Attack · RMB Shove · 1-4 Weapon · E Interact · Tab Inventory · F5 Save · Esc Pause"),
                 _stSmall);
         }
 
@@ -470,55 +485,121 @@ namespace Coldfall.Presentation
             var day = clock != null ? clock.Day : 1;
             var hour = clock != null ? Mathf.FloorToInt(clock.HourOfDay) : 6;
             var min = clock != null ? Mathf.FloorToInt((clock.HourOfDay - hour) * 60f) : 0;
-            var season = day >= WorldDecayCalendar.WinterArrivalDay ? "WINTER" : "AUTUMN";
+            var isWinter = day >= WorldDecayCalendar.WinterArrivalDay;
+            var season = ColdfallLocale.Season(isWinter);
 
-            var goalText = _player.Bite.IsInfected
-                ? "URGENT: Find & inject an Antifungal Vial indoors (only 4 exist in valley)"
-                : day < WorldDecayCalendar.WinterArrivalDay
-                    ? "GOAL: Stay warm & fed  ·  Search houses & prepare for Winter (Day 20)"
-                    : "GOAL: Survive deep winter  ·  Ration fuel, food & clean water";
+            string goalText;
+            if (_player.Bite.IsInfected)
+            {
+                goalText = ColdfallLocale.T("ACİL: İç mekânda Antifungal Ampul enjekte et (4 adet var)", "URGENT: Inject an Antifungal Vial indoors (only 4 exist)");
+            }
+            else if (!session.OnboardingSearchedContainer)
+            {
+                goalText = ColdfallLocale.T("1/4  Dolap/tezgâh ara [E basılı tut] — malzeme topla", "1/4  Search cabinet/table [Hold E] — gather supplies");
+            }
+            else if (!session.OnboardingWarmedByFire)
+            {
+                goalText = ColdfallLocale.T("2/4  Ateş başında ısın ve ıslak kıyafetlerini kurut", "2/4  Warm up by the hearth and dry wet clothes");
+            }
+            else if (!session.OnboardingLeftShelter)
+            {
+                goalText = ColdfallLocale.T("3/4  Sığınaktan çıkıp Cross Street'te yiyecek ve araç ara", "3/4  Head outside to Cross Street for food and gear");
+            }
+            else if (!isWinter)
+            {
+                goalText = ColdfallLocale.T("4/4  20. gündeki ağır kışa hazırlan — yakıt ve yiyecek biriktir", "4/4  Prepare for Winter on Day 20 — stockpile fuel & food");
+            }
+            else
+            {
+                goalText = ColdfallLocale.T("KIŞ: Yakıt, yiyecek ve temiz suyu idareli kullan", "WINTER: Ration fuel, food & clean water");
+            }
 
-            var gr = new Rect(16f, 14f, Mathf.Min(490f, Screen.width * 0.48f), 32f);
+            var gr = new Rect(16f, 14f, Mathf.Min(500f, Screen.width * 0.48f), 32f);
             DrawBorderedPanel(gr, _texBgDark, _player.Bite.IsInfected ? _texDanger : _texBorder);
             GUI.Label(new Rect(gr.x + 12f, gr.y + 6f, gr.width - 20f, 20f), goalText, _stSmall);
 
             var inv = session.Inventory;
-            var clockText = $"DAY {day}  ·  {season}  ·  {hour:D2}:{min:D2}  ·  {inv.TotalWeightKg:F1}/{inv.CapacityKg:F0} kg";
-            var cr = new Rect(Screen.width - 316f, 14f, 300f, 32f);
+            var clockText = ColdfallLocale.T(
+                $"GÜN {day} · {season} · {hour:D2}:{min:D2} · {inv.TotalWeightKg:F1}/{inv.CapacityKg:F0} kg",
+                $"DAY {day} · {season} · {hour:D2}:{min:D2} · {inv.TotalWeightKg:F1}/{inv.CapacityKg:F0} kg");
+            var cr = new Rect(Screen.width - 322f, 14f, 306f, 32f);
             DrawBorderedPanel(cr, _texBgDark, _texBorder);
             GUI.Label(cr, clockText, _stCenter);
         }
 
         private void DrawBottomLeftVitalsHud(Color warmColor, Color dangerColor)
         {
-            var card = new Rect(16f, Screen.height - 134f, 252f, 118f);
+            var card = new Rect(16f, Screen.height - 178f, 260f, 162f);
             DrawBorderedPanel(card, _texBgDark, _texBorder);
 
             var hp01 = Mathf.Clamp01(_player.Body.Blood / Body.MaxBlood);
             var warmth01 = Mathf.InverseLerp(28f, 37.2f, _player.Core.Celsius);
             var hunger01 = Mathf.Clamp01(_player.Needs.Calories / 2500f);
             var thirst01 = Mathf.Clamp01(_player.Needs.HydrationPercent / 100f);
+            var wet01 = Mathf.Clamp01(_player.MeanWetness);
+            var fatigue01 = Mathf.Clamp01(_player.Needs.FatiguePercent / 100f);
             var stam01 = Mathf.Clamp01(_player.Stamina.Normalized);
 
             var hpCol = hp01 < 0.35f ? dangerColor : new Color(0.76f, 0.28f, 0.24f, 1f);
             var warmCol = _player.Core.Celsius < 35.0f ? new Color(0.36f, 0.56f, 0.78f, 1f) : warmColor;
             var foodCol = new Color(0.66f, 0.54f, 0.34f, 1f);
             var waterCol = new Color(0.35f, 0.58f, 0.68f, 1f);
+            var wetCol = new Color(0.32f, 0.54f, 0.74f, 1f);
+            var fatCol = new Color(0.58f, 0.52f, 0.66f, 1f);
             var stamCol = new Color(0.72f, 0.76f, 0.78f, 1f);
 
             var x = card.x + 12f;
-            var y = card.y + 10f;
+            var y = card.y + 8f;
             var w = card.width - 24f;
-            DrawVitalBar(x, y, w, "HEALTH", $"{Mathf.RoundToInt(hp01 * 100f)}%", hp01, hpCol); y += 20f;
-            DrawVitalBar(x, y, w, "WARMTH", $"{_player.Core.Celsius:F1} C", warmth01, warmCol); y += 20f;
-            DrawVitalBar(x, y, w, "HUNGER", $"{Mathf.RoundToInt(hunger01 * 100f)}%", hunger01, foodCol); y += 20f;
-            DrawVitalBar(x, y, w, "THIRST", $"{Mathf.RoundToInt(thirst01 * 100f)}%", thirst01, waterCol); y += 20f;
-            DrawVitalBar(x, y, w, "STAMINA", $"{Mathf.RoundToInt(stam01 * 100f)}%", stam01, stamCol);
+            DrawVitalBar(x, y, w, ColdfallLocale.T("CAN", "HEALTH"), $"{Mathf.RoundToInt(hp01 * 100f)}%", hp01, hpCol); y += 18f;
+            DrawVitalBar(x, y, w, ColdfallLocale.T("ISI", "WARMTH"), $"{_player.Core.Celsius:F1}C", warmth01, warmCol); y += 18f;
+            DrawVitalBar(x, y, w, ColdfallLocale.T("AÇLIK", "HUNGER"), $"{Mathf.RoundToInt(hunger01 * 100f)}%", hunger01, foodCol); y += 18f;
+            DrawVitalBar(x, y, w, ColdfallLocale.T("SUSUZ", "THIRST"), $"{Mathf.RoundToInt(thirst01 * 100f)}%", thirst01, waterCol); y += 18f;
+            DrawVitalBar(x, y, w, ColdfallLocale.T("ISLAK", "WET"), $"{Mathf.RoundToInt(wet01 * 100f)}%", wet01, wetCol); y += 18f;
+            DrawVitalBar(x, y, w, ColdfallLocale.T("YORGUN", "FATIGUE"), $"{Mathf.RoundToInt(fatigue01 * 100f)}%", fatigue01, fatCol); y += 18f;
+            DrawVitalBar(x, y, w, ColdfallLocale.T("NEFES", "STAMINA"), $"{Mathf.RoundToInt(stam01 * 100f)}%", stam01, stamCol);
 
-            GUI.Label(
-                new Rect(280f, Screen.height - 34f, 520f, 20f),
-                "[Tab] Inventory  [K] Clothing  [M] Map  [C] Card  [F5] Save  [Esc] Menu",
-                _stSmall);
+            // Compact live status badges right above the vitals card.
+            var badges = new List<string>(4);
+            if (_player.Bite.IsInfected) badges.Add(ColdfallLocale.T("ISIRILDI", "BITTEN"));
+            if (_player.Body.BleedPerHour > 0.1f) badges.Add(ColdfallLocale.T("KANAMA", "BLEED"));
+            if (_player.Core.Celsius < 35.0f) badges.Add(ColdfallLocale.T("ÜŞÜYOR", "COLD"));
+            if (_player.MeanWetness > 0.40f) badges.Add(ColdfallLocale.T("ISLAK", "WET"));
+            if (_player.RadiantHeat > 0.5f) badges.Add(ColdfallLocale.T("ISINIYOR", "WARMING"));
+
+            var bx = card.x;
+            for (var i = 0; i < badges.Count && i < 4; i++)
+            {
+                var br = new Rect(bx, card.y - 24f, 64f, 20f);
+                var isDanger = badges[i] == "ISIRILDI" || badges[i] == "BITTEN" || badges[i] == "KANAMA" || badges[i] == "BLEED";
+                DrawBorderedPanel(br, isDanger ? _texDanger : _texBgDark, isDanger ? _texDanger : _texAccent);
+                GUI.Label(br, badges[i], _stCenter);
+                bx += 68f;
+            }
+        }
+
+        private void DrawWeaponQuickBar(Color warmColor)
+        {
+            var switcher = _player.GetComponent<WeaponSwitcher>();
+            var active = switcher != null ? switcher.ActiveSlot : 0;
+            var shells = switcher != null ? switcher.ShotgunShells : 0;
+
+            const float slotW = 86f;
+            const float gap = 6f;
+            var totalW = slotW * 4f + gap * 3f;
+            var sx = (Screen.width - totalW) * 0.5f;
+            var sy = Screen.height - 46f;
+
+            for (var i = 0; i < 4; i++)
+            {
+                var r = new Rect(sx + i * (slotW + gap), sy, slotW, 32f);
+                var isSel = i == active;
+                DrawBorderedPanel(r, isSel ? _texCard : _texBgDark, isSel ? _texAccent : _texBorder);
+                var txt = i == 3
+                    ? $"[{i + 1}] {ColdfallLocale.WeaponName(i)} ({shells})"
+                    : $"[{i + 1}] {ColdfallLocale.WeaponName(i)}";
+                GUI.Label(r, txt, _stCenter);
+            }
         }
 
         private void DrawVitalBar(float x, float y, float w, string label, string value, float pct, Color fill)
@@ -1003,11 +1084,17 @@ namespace Coldfall.Presentation
             DrawBorderedPanel(rect, _texPanel, _texBorder);
 
             GUILayout.BeginArea(new Rect(rect.x + 22f, rect.y + 18f, rect.width - 44f, rect.height - 36f));
-            GUILayout.Label("PAUSED", _stTitle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(ColdfallLocale.T("DURAKLATILDI", "PAUSED"), _stTitle);
+            if (GUILayout.Button(ColdfallLocale.IsTR ? "EN / TR" : "TR / EN", _stBtn, GUILayout.Width(86f), GUILayout.Height(30f)))
+            {
+                ColdfallLocale.Toggle();
+            }
+            GUILayout.EndHorizontal();
             GUILayout.Space(8f);
 
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("RESUME", _stBtnPrimary, GUILayout.Height(36f)))
+            if (GUILayout.Button(ColdfallLocale.T("DEVAM ET", "RESUME"), _stBtnPrimary, GUILayout.Height(36f)))
             {
                 _pauseMenuOpen = false;
                 a.WriteToMeta(session.PlayerMeta);

@@ -127,6 +127,66 @@ namespace Coldfall.Presentation
             return clip;
         }
 
+        public static AudioClip GetFireCrackleLoop()
+        {
+            const string key = "fire_crackle_loop";
+            if (Cache.TryGetValue(key, out var clip) && clip != null) return clip;
+
+            var samples = SampleRate * 3;
+            var data = new float[samples];
+            var seed = 5519u;
+            var low = 0f;
+            for (var i = 0; i < samples; i++)
+            {
+                var n = NextSigned(ref seed);
+                low = low * 0.94f + n * 0.06f; // warm hearth rumble
+                var pop = Mathf.Abs(n) > 0.992f ? n * 0.85f : 0f; // crisp wood spark pops
+                data[i] = Mathf.Clamp(low * 1.4f + pop, -0.9f, 0.9f);
+            }
+
+            clip = AudioClip.Create(key, samples, 1, SampleRate, stream: false);
+            clip.SetData(data, 0);
+            Cache[key] = clip;
+            return clip;
+        }
+
+        public static AudioClip GetFootstep(bool isSnow, bool isIndoorWood)
+        {
+            var key = isSnow ? "step_snow" : isIndoorWood ? "step_wood" : "step_dirt";
+            if (Cache.TryGetValue(key, out var clip) && clip != null) return clip;
+
+            var samples = (int)(SampleRate * (isSnow ? 0.16f : 0.11f));
+            var data = new float[samples];
+            var seed = isSnow ? 9103u : isIndoorWood ? 7109u : 6121u;
+            var prev = 0f;
+            for (var i = 0; i < samples; i++)
+            {
+                var u = i / (float)samples;
+                var env = isSnow ? Mathf.Sin(u * Mathf.PI) : Mathf.Pow(1f - u, 2.2f);
+                var n = NextSigned(ref seed);
+                if (isIndoorWood)
+                {
+                    var knock = Mathf.Sin(u * 2f * Mathf.PI * 120f) * 0.45f;
+                    data[i] = Mathf.Clamp((knock + n * 0.25f) * env * 0.55f, -0.9f, 0.9f);
+                }
+                else if (isSnow)
+                {
+                    prev = prev * 0.6f + n * 0.4f;
+                    data[i] = Mathf.Clamp(prev * env * 0.55f, -0.9f, 0.9f);
+                }
+                else
+                {
+                    prev = prev * 0.82f + n * 0.18f;
+                    data[i] = Mathf.Clamp(prev * env * 0.60f, -0.9f, 0.9f);
+                }
+            }
+
+            clip = AudioClip.Create(key, samples, 1, SampleRate, stream: false);
+            clip.SetData(data, 0);
+            Cache[key] = clip;
+            return clip;
+        }
+
         private static float NextSigned(ref uint state)
         {
             state ^= state << 13;
@@ -152,8 +212,12 @@ namespace Coldfall.Presentation
 
         private AudioSource _weatherSource;
         private AudioLowPassFilter _weatherLowPass;
+        private AudioSource _stepSource;
+        private FirstPersonController _fps;
         private SurvivalCharacter _player;
         private float _scanTimer;
+        private float _stepTimer;
+        private bool _firesBound;
 
         public AudioMixSnapshotResult CurrentMix { get; private set; }
         public IReadOnlyList<VisualSoundIndicatorPulse> ActiveVisualPulses => _activePulses;
@@ -186,6 +250,11 @@ namespace Coldfall.Presentation
             _weatherSource.clip = ProceduralAudioBank.GetWeatherBedLoop();
             _weatherLowPass = gameObject.AddComponent<AudioLowPassFilter>();
             _weatherLowPass.cutoffFrequency = 8000f;
+
+            _stepSource = gameObject.AddComponent<AudioSource>();
+            _stepSource.spatialBlend = 0f;
+            _stepSource.playOnAwake = false;
+            _stepSource.volume = 0.28f;
         }
 
         private void Start()
@@ -247,8 +316,45 @@ namespace Coldfall.Presentation
                 _weatherLowPass.cutoffFrequency = Mathf.Min(weatherMix.AtmosphericLowPassHz, CurrentMix.MasterLowPassCutoffHz);
             }
 
-            // 2. Scan nearby live zombies at 8 Hz for portal-graph occlusion, ALERT breath-catch,
-            // directional visual sound rings, and diegetic subtitles.
+            // 2. Scan nearby live zombies & bind fire crackle loops + player surface footsteps.
+            if (!_firesBound)
+            {
+                _firesBound = true;
+                var fires = FindObjectsByType<FireComponent>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                var crackle = ProceduralAudioBank.GetFireCrackleLoop();
+                for (var i = 0; i < fires.Length; i++)
+                {
+                    if (fires[i] == null || fires[i].TryGetComponent<AudioSource>(out _)) continue;
+                    var fs = fires[i].gameObject.AddComponent<AudioSource>();
+                    fs.spatialBlend = 1f;
+                    fs.rolloffMode = AudioRolloffMode.Logarithmic;
+                    fs.minDistance = 1.2f;
+                    fs.maxDistance = 14f;
+                    fs.loop = true;
+                    fs.volume = 0.34f;
+                    fs.clip = crackle;
+                    if (Application.isPlaying && fires[i].IsLit) fs.Play();
+                }
+            }
+
+            if (_fps == null && _player != null) _fps = _player.GetComponent<FirstPersonController>();
+            if (_fps != null && _stepSource != null && !UiInputGate.GameplayBlocked)
+            {
+                var spd = _fps.HorizontalSpeed;
+                if (spd > 0.6f)
+                {
+                    _stepTimer -= Time.deltaTime * Mathf.Lerp(0.85f, 1.55f, Mathf.InverseLerp(1f, 6f, spd));
+                    if (_stepTimer <= 0f)
+                    {
+                        _stepTimer = 0.44f;
+                        var isWinter = session != null && session.Calendar.IsWinterDressingActive;
+                        var stepClip = ProceduralAudioBank.GetFootstep(isWinter && !_player.IsIndoors, _player.IsIndoors);
+                        _stepSource.pitch = UnityEngine.Random.Range(0.92f, 1.08f);
+                        _stepSource.PlayOneShot(stepClip, Mathf.Clamp01(spd / 5f) * 0.55f);
+                    }
+                }
+            }
+
             _scanTimer += Time.unscaledDeltaTime;
             if (_scanTimer >= 0.125f)
             {

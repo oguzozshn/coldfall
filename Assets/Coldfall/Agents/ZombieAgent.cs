@@ -293,6 +293,26 @@ namespace Coldfall.Agents
                 {
                     transform.localScale = new Vector3(transform.localScale.x, 0.25f, transform.localScale.z);
                 }
+
+                // Make dead zombies lootable corpses (Phase 2).
+                if (!TryGetComponent<WorldContainerComponent>(out _))
+                {
+                    var loot = gameObject.AddComponent<WorldContainerComponent>();
+                    var roll = agentSeed % 4u;
+                    var items = roll == 0u ? new[] { "cloth_rag", "canned_beans" }
+                        : roll == 1u ? new[] { "sterile_bandage", "cloth_rag" }
+                        : roll == 2u ? new[] { "water_bottle_tainted", "box_of_matches" }
+                        : new[] { "cloth_rag", "dry_firewood" };
+                    loot.Configure(
+                        $"corpse_{agentSeed}",
+                        "Fallen Corpse",
+                        "valley",
+                        1.8f,
+                        indoors: false,
+                        fridge: false,
+                        freezer: false,
+                        seededItemIds: items);
+                }
             }
             else if (outcome.CrippledToCrawler && !hasLicensedModel)
             {

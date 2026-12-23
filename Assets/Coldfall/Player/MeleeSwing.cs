@@ -112,6 +112,8 @@ namespace Coldfall.Player
         private float _recoveryRemaining;
         private float _shoveCooldownRemaining;
         private float _committedCharge;
+        private float _damageMultiplier = 1f;
+        private float _hitstopRemaining;
         private Vector3 _previousHilt;
         private Vector3 _previousTip;
         private bool _hasPreviousBlade;
@@ -136,6 +138,22 @@ namespace Coldfall.Player
         public void SetInput(IPlayerInput input)
         {
             _input = input;
+        }
+
+        /// <summary>Switches the active held 3D weapon transform and melee damage multiplier.</summary>
+        public void SetActiveWeapon(Transform newWeapon, float damageMultiplier)
+        {
+            if (newWeapon == null)
+            {
+                return;
+            }
+
+            weapon = newWeapon;
+            _damageMultiplier = Mathf.Clamp(damageMultiplier, 0.2f, 3f);
+            if (_state == SwingState.Ready)
+            {
+                ApplyPose(0f);
+            }
         }
 
         private void Awake()
@@ -165,6 +183,43 @@ namespace Coldfall.Player
             _sndShove = BuildToneClip("ShoveThump", 0.11f, 95f, 48f, noiseMix: 0.45f, gain: 0.55f);
         }
 
+        private static void SpawnBloodBurst(Vector3 point)
+        {
+            var shader = Shader.Find("Coldfall/SoftMistParticle");
+            if (shader == null)
+            {
+                return;
+            }
+
+            var go = new GameObject("BloodBurstFX");
+            go.transform.position = point;
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.52f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.30f);
+            main.gravityModifier = 1.6f;
+            main.startColor = new Color(0.55f, 0.14f, 0.11f, 0.85f);
+            main.maxParticles = 14;
+            var emission = ps.emission;
+            emission.enabled = false;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.08f;
+
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            var mat = new Material(shader) { hideFlags = HideFlags.DontSave };
+            mat.SetColor("_BaseColor", new Color(0.58f, 0.15f, 0.12f, 0.82f));
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            ps.Emit(10);
+            Object.Destroy(go, 0.9f);
+            Object.Destroy(mat, 0.95f);
+        }
+
         private static AudioClip BuildToneClip(string name, float duration, float startHz, float endHz, float noiseMix, float gain)
         {
             const int sr = 22050;
@@ -191,6 +246,13 @@ namespace Coldfall.Player
         {
             if (_input == null || weapon == null || UiInputGate.GameplayBlocked)
             {
+                CombatFeedbackState.IsCharging = false;
+                return;
+            }
+
+            if (_hitstopRemaining > 0f)
+            {
+                _hitstopRemaining -= Time.unscaledDeltaTime;
                 return;
             }
 
@@ -408,7 +470,9 @@ namespace Coldfall.Player
                 if (target != null)
                 {
                     var point = collider.ClosestPoint(tip);
-                    target.ReceiveHit(_committedCharge, point);
+                    target.ReceiveHit(_committedCharge * _damageMultiplier, point);
+                    _hitstopRemaining = 0.042f;
+                    SpawnBloodBurst(point);
                     if (_audio != null)
                     {
                         var isKill = CombatFeedbackState.LastKind == CombatFeedbackKind.ZombieKill;

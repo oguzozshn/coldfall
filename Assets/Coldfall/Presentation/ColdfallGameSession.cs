@@ -51,9 +51,13 @@ namespace Coldfall.Presentation
         public bool IsCharacterDead { get; private set; }
         public RunSummaryRecord LastDeathSummary { get; private set; }
         public bool HasSavedRun { get; private set; }
+        public string SavedRunLabel { get; private set; } = string.Empty;
         public string SaveToastMessage { get; private set; } = string.Empty;
         public float SaveToastTimer { get; private set; }
         public bool MainMenuShown { get; set; } = true;
+        public bool OnboardingSearchedContainer { get; set; }
+        public bool OnboardingWarmedByFire { get; set; }
+        public bool OnboardingLeftShelter { get; set; }
 
         // Forensic run-summary telemetry (docs/02, 2.7):
         public float DistanceTravelledMetres { get; private set; }
@@ -82,6 +86,7 @@ namespace Coldfall.Presentation
             _player = FindFirstObjectByType<SurvivalCharacter>();
             SubscribeClock(SimClockHost.Current);
             HasSavedRun = SaveSystem != null && SaveSystem.HasActiveRunSave();
+            SavedRunLabel = PlayerPrefs.GetString("coldfall_save_summary", string.Empty);
 
             // Initialize default state behind the Main Menu without overwriting any saved run.
             InitializeFreshRunState(StartingTrait.NothingInParticular);
@@ -167,8 +172,14 @@ namespace Coldfall.Presentation
             // Autosave on entering or leaving a building (docs/09, 9.7).
             if (_player.IsIndoors != _wasIndoors)
             {
+                if (_wasIndoors && !_player.IsIndoors) OnboardingLeftShelter = true;
                 _wasIndoors = _player.IsIndoors;
                 TriggerRollingAutosave();
+            }
+
+            if (_player.RadiantHeat > 0.5f)
+            {
+                OnboardingWarmedByFire = true;
             }
 
             CheckForCharacterDeath();
@@ -227,6 +238,12 @@ namespace Coldfall.Presentation
             BuildSaveBlocks(out var worldBlock, out var charBlock);
             SaveSystem.SaveOnQuit(worldBlock, charBlock, PlayerMeta);
             HasSavedRun = true;
+            var day = _clock != null ? _clock.Day : 1;
+            var hr = _clock != null ? Mathf.FloorToInt(_clock.HourOfDay) : 6;
+            var min = _clock != null ? Mathf.FloorToInt((_clock.HourOfDay - hr) * 60f) : 0;
+            SavedRunLabel = $"Day {day} · {hr:D2}:{min:D2}";
+            PlayerPrefs.SetString("coldfall_save_summary", SavedRunLabel);
+            PlayerPrefs.Save();
             ShowToast(toast);
             return true;
         }
