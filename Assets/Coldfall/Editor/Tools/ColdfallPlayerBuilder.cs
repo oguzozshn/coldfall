@@ -24,6 +24,7 @@ namespace Coldfall.Editor.Tools
         public static void BuildWindowsToDesktop()
         {
             // Rebuild fire VFX & scenes so all MonoBehaviour script GUIDs match class-named files.
+            EnsureAlwaysIncludedParticleShaders();
             ZombieRigAndAssetBuilder.BuildWarmFireVfxPrefab();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -68,6 +69,57 @@ namespace Coldfall.Editor.Tools
 
             var sizeMb = summary.totalSize / (1024f * 1024f);
             Debug.Log($"Coldfall Windows build SUCCEEDED: {exePath} ({sizeMb:F1} MB, {summary.totalTime.TotalSeconds:F1} s, warnings: {summary.totalWarnings}).");
+        }
+
+        private static void EnsureAlwaysIncludedParticleShaders()
+        {
+            var graphicsAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+            if (graphicsAssets == null || graphicsAssets.Length == 0)
+            {
+                return;
+            }
+
+            var so = new SerializedObject(graphicsAssets[0]);
+            var arr = so.FindProperty("m_AlwaysIncludedShaders");
+            if (arr == null)
+            {
+                return;
+            }
+
+            string[] wanted =
+            {
+                "Coldfall/SoftMistParticle",
+                "Universal Render Pipeline/Particles/Unlit",
+                "Coldfall/SeasonTrimLit",
+                "Coldfall/ZombieFungalLit",
+            };
+
+            foreach (var name in wanted)
+            {
+                var shader = Shader.Find(name);
+                if (shader == null)
+                {
+                    continue;
+                }
+
+                var exists = false;
+                for (var i = 0; i < arr.arraySize; i++)
+                {
+                    if (arr.GetArrayElementAtIndex(i).objectReferenceValue == shader)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+
+                if (!exists)
+                {
+                    arr.InsertArrayElementAtIndex(arr.arraySize);
+                    arr.GetArrayElementAtIndex(arr.arraySize - 1).objectReferenceValue = shader;
+                }
+            }
+
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
     }
 }

@@ -95,8 +95,8 @@ namespace Coldfall.Player
         [SerializeField] private LayerMask hittableLayers = ~0;
 
         [Header("Feedback")]
-        [SerializeField] private float cleanHitPunch = 2.4f;
-        [SerializeField] private float clipPunch = 6.5f;
+        [SerializeField] private float cleanHitPunch = 1.6f;
+        [SerializeField] private float clipPunch = 3.5f;
         [SerializeField] private float shoveReach = 1.45f;
         [SerializeField] private float shoveRadius = 0.42f;
         [SerializeField] private float shoveCooldown = 0.45f;
@@ -149,7 +149,7 @@ namespace Coldfall.Player
 
         private void Update()
         {
-            if (_input == null || weapon == null)
+            if (_input == null || weapon == null || UiInputGate.GameplayBlocked)
             {
                 return;
             }

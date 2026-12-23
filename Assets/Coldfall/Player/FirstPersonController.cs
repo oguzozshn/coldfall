@@ -1,4 +1,5 @@
 using Coldfall.Player.Input;
+using Coldfall.World;
 using UnityEngine;
 
 namespace Coldfall.Player
@@ -177,6 +178,19 @@ namespace Coldfall.Player
                 return;
             }
 
+            if (UiInputGate.GameplayBlocked)
+            {
+                if (Cursor.lockState != CursorLockMode.None || !Cursor.visible)
+                {
+                    CaptureCursor(false);
+                }
+
+                _vaultQueued = false;
+                _horizontalVelocity = Vector3.zero;
+                UpdateCameraRig();
+                return;
+            }
+
             if (_input.ReleaseCursorPressed)
             {
                 CaptureCursor(Cursor.lockState != CursorLockMode.Locked);
@@ -200,7 +214,7 @@ namespace Coldfall.Player
 
         private void FixedUpdate()
         {
-            if (_input == null)
+            if (_input == null || UiInputGate.GameplayBlocked)
             {
                 return;
             }
@@ -396,7 +410,11 @@ namespace Coldfall.Player
 
             var acceleration = -_viewPunch * stiffness - _viewPunchVelocity * damping;
             _viewPunchVelocity += acceleration * delta;
+            _viewPunchVelocity.x = Mathf.Clamp(_viewPunchVelocity.x, -30f, 30f);
+            _viewPunchVelocity.y = Mathf.Clamp(_viewPunchVelocity.y, -30f, 30f);
             _viewPunch += _viewPunchVelocity * delta;
+            _viewPunch.x = Mathf.Clamp(_viewPunch.x, -7f, 7f);
+            _viewPunch.y = Mathf.Clamp(_viewPunch.y, -7f, 7f);
 
             if (_viewPunch.sqrMagnitude < 0.0001f && _viewPunchVelocity.sqrMagnitude < 0.0001f)
             {

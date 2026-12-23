@@ -74,13 +74,19 @@ namespace Coldfall.Player
             var part = isProneCrawler ? BodyPart.LeftLeg : BodyPart.LeftArm;
             Grapple.Begin(freezing, part);
 
-            // Sharp close-range view wrench so the grab is unmistakable without a HUD bar.
-            _controller.AddViewPunch(9f, -11f);
+            // Firm close-range view kick so the grab reads clearly without twisting the screen.
+            _controller.AddViewPunch(4.2f, -4.8f);
             return true;
         }
 
         private void Update()
         {
+            if (UiInputGate.GameplayBlocked)
+            {
+                _promptLine = string.Empty;
+                return;
+            }
+
             if (Grapple.IsActive)
             {
                 StepActiveGrapple(Time.deltaTime);
@@ -253,8 +259,8 @@ namespace Coldfall.Player
 
         private void OnGUI()
         {
-            // Docs/08, 8.5: single-line bottom-centre contextual prompt inside 2.5 m, no icons bar.
-            if (string.IsNullOrEmpty(_promptLine))
+            // Docs/08, 8.5: single-line bottom-centre contextual prompt inside 2.5 m, hidden behind menus.
+            if (UiInputGate.GameplayBlocked || string.IsNullOrEmpty(_promptLine))
             {
                 return;
             }

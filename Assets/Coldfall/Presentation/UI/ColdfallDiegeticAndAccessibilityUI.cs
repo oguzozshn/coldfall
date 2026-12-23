@@ -11,17 +11,12 @@ using UnityEngine.InputSystem;
 namespace Coldfall.Presentation
 {
     /// <summary>
-    /// Complete no-HUD-default diegetic &amp; accessibility UI presenter (docs/08-audio-and-ui.md,
-    /// 8.5-8.7 and docs/02-core-loop.md, 2.6-2.7):
-    /// <list type="bullet">
-    /// <item>Default screen has ZERO bars, gauges, icons, minimap, or compass — only a single-line &lt;= 2.5 m interaction prompt and a world-space timed-action progress bar.</item>
-    /// <item>Deliberate exception #1: Unmissable Bite Notification modal held on screen until dismissed.</item>
-    /// <item>Deliberate exception #2: Opt-in Accessibility overlays (Visual Sound Directional Ring, Numeric Status Readout HUD, Diegetic Subtitles, Colourblind-Safe Accents, Text Scale 75-200%, and all 10 options in the Esc Pause Menu).</item>
-    /// <item>Non-pausing two-panel Weight Inventory &amp; Container screen (<c>Tab</c> / <c>I</c>), instant Drop Pack (<c>G</c>), Item Examine (<c>X</c>), 4-slot Quick Bar, contextual Fire Radial / Workbench / Portal / Dam Generator crafting, and read-only Known-Recipes Notebook.</item>
-    /// <item>9-slot Clothing Spreadsheet (<c>K</c>) with exact hover numbers.</item>
-    /// <item>Two-handed Paper Map (<c>M</c>) with zero player position dot and 5 pencil glyphs.</item>
-    /// <item>5-Trait New Run selector and flat, forensic, unscored Permadeath Run Summary with instant Second Run trigger.</item>
-    /// </list>
+    /// Unified UI presenter for Coldfall: Title / Main Menu with Save &amp; Continue, Pause Menu
+    /// with 10 Accessibility options, clickable dark-slate two-panel Weight Inventory, 9-slot
+    /// Clothing screen, Paper Map, compact Vital Bars (Health / Warmth / Hunger / Thirst /
+    /// Stamina) + subtle Crosshair + Objective strip, Bite Modal, and Permadeath Run Summary.
+    /// Automatically unlocks the mouse cursor and sets <see cref="UiInputGate.GameplayBlocked"/>
+    /// whenever any interactive overlay is open.
     /// </summary>
     public sealed class ColdfallDiegeticAndAccessibilityUI : MonoBehaviour
     {
@@ -39,15 +34,67 @@ namespace Coldfall.Presentation
         private bool _mapOpen;
         private bool _pauseMenuOpen;
         private bool _traitSelectOpen;
+        private bool _controlsOpen;
         private bool _notebookOpen;
         private bool _overloadConfirmPending;
         private bool _biteModalDismissed;
+        private bool _showMinimalHud = true;
 
         private ItemInstance _examinedItem;
         private ItemInstance _hoveredGarment;
         private PaperMapGlyph _selectedMapGlyph = PaperMapGlyph.Shelter;
         private Vector2 _invLeftScroll;
         private Vector2 _invRightScroll;
+        private Vector2 _pauseScroll;
+
+        private Texture2D _texBgDark;
+        private Texture2D _texPanel;
+        private Texture2D _texCard;
+        private Texture2D _texBorder;
+        private Texture2D _texBtn;
+        private Texture2D _texBtnHover;
+        private Texture2D _texAccent;
+        private Texture2D _texAccentHover;
+        private Texture2D _texDanger;
+        private Texture2D _texDangerHover;
+        private Texture2D _texWhite;
+        private Texture2D _texOverlayDim;
+
+        private GUIStyle _stTitle;
+        private GUIStyle _stSubtitle;
+        private GUIStyle _stHeader;
+        private GUIStyle _stBody;
+        private GUIStyle _stSmall;
+        private GUIStyle _stCenter;
+        private GUIStyle _stCard;
+        private GUIStyle _stBtn;
+        private GUIStyle _stBtnPrimary;
+        private GUIStyle _stBtnDanger;
+        private GUIStyle _stToggle;
+        private float _lastFontScale = -1f;
+
+        private void Awake()
+        {
+            BuildThemeTextures();
+        }
+
+        private void OnDestroy()
+        {
+            DestroyTex(ref _texBgDark);
+            DestroyTex(ref _texPanel);
+            DestroyTex(ref _texCard);
+            DestroyTex(ref _texBorder);
+            DestroyTex(ref _texBtn);
+            DestroyTex(ref _texBtnHover);
+            DestroyTex(ref _texAccent);
+            DestroyTex(ref _texAccentHover);
+            DestroyTex(ref _texDanger);
+            DestroyTex(ref _texDangerHover);
+            DestroyTex(ref _texWhite);
+            DestroyTex(ref _texOverlayDim);
+            UiInputGate.GameplayBlocked = false;
+            UiInputGate.OnMainMenu = false;
+        }
 
         private void Update()
         {
@@ -62,14 +109,38 @@ namespace Coldfall.Presentation
                 return;
             }
 
-            ScanLookTarget(session);
-            HandleKeyboardShortcuts(session);
+            var onMainMenu = session.MainMenuShown;
+            var biteActive = !onMainMenu && _player.Bite.IsInfected && !_biteModalDismissed;
+            var anyBlocking = onMainMenu
+                              || _pauseMenuOpen
+                              || _inventoryOpen
+                              || _clothingOpen
+                              || _mapOpen
+                              || _traitSelectOpen
+                              || _controlsOpen
+                              || session.IsCharacterDead
+                              || biteActive;
 
-            // Reset bite modal acknowledgement whenever a new unacknowledged bite arrives.
+            UiInputGate.OnMainMenu = onMainMenu;
+            UiInputGate.GameplayBlocked = anyBlocking;
+
+            if (anyBlocking && (Cursor.lockState != CursorLockMode.None || !Cursor.visible))
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+
             if (_player.Bite.HasUnacknowledgedBiteNotification)
             {
                 _biteModalDismissed = false;
             }
+
+            if (!onMainMenu && !anyBlocking)
+            {
+                ScanLookTarget(session);
+            }
+
+            HandleKeyboardShortcuts(session);
         }
 
         private void ScanLookTarget(ColdfallGameSession session)
@@ -93,29 +164,21 @@ namespace Coldfall.Presentation
                 _focusedGenerator = hit.collider.GetComponentInParent<DamGeneratorComponent>();
             }
 
-            // Step timed container search if in progress.
             if (_focusedContainer != null && _focusedContainer.Container != null && _focusedContainer.Container.IsSearchInProgress)
             {
                 var kb = Keyboard.current;
                 var holdingE = kb != null && kb.eKey.isPressed;
-                var autoComplete = session.Accessibility.TimedActionAutoComplete;
+                var interrupted = !holdingE && !session.Accessibility.TimedActionAutoComplete;
+                _focusedContainer.Container.StepSearch(
+                    Time.deltaTime,
+                    interrupted,
+                    NoiseWorld.Current != null ? NoiseWorld.Current.Buffer : null,
+                    SimClockHost.Current != null ? SimClockHost.Current.ElapsedGameSeconds : 0d);
 
-                if (!holdingE && !autoComplete)
+                if (_focusedContainer.Container.IsSearched)
                 {
-                    _focusedContainer.Container.InterruptSearch();
-                }
-                else
-                {
-                    var finished = _focusedContainer.Container.StepSearch(
-                        Time.deltaTime,
-                        interruptedByInputOrThreat: false,
-                        NoiseWorld.Current != null ? NoiseWorld.Current.Buffer : null,
-                        SimClockHost.Current != null ? SimClockHost.Current.ElapsedGameSeconds : 0d);
-                    if (finished)
-                    {
-                        _openedContainer = _focusedContainer;
-                        _inventoryOpen = true;
-                    }
+                    _openedContainer = _focusedContainer;
+                    _inventoryOpen = true;
                 }
             }
         }
@@ -128,64 +191,86 @@ namespace Coldfall.Presentation
                 return;
             }
 
-            if (kb.escapeKey.wasPressedThisFrame)
+            if (session.MainMenuShown)
             {
-                if (_inventoryOpen || _clothingOpen || _mapOpen || _notebookOpen)
+                if (kb.escapeKey.wasPressedThisFrame && (_traitSelectOpen || _controlsOpen))
                 {
-                    _inventoryOpen = false;
-                    _clothingOpen = false;
-                    _mapOpen = false;
-                    _notebookOpen = false;
-                    session.PaperMap.SetHeldOpen(false);
+                    _traitSelectOpen = false;
+                    _controlsOpen = false;
                 }
-                else
-                {
-                    _pauseMenuOpen = !_pauseMenuOpen;
-                    if (SimClockHost.Current != null)
-                    {
-                        SimClockHost.Current.IsPaused = _pauseMenuOpen;
-                    }
-                }
+
+                return;
             }
 
-            if (session.IsCharacterDead || _pauseMenuOpen)
+            if (kb.escapeKey.wasPressedThisFrame)
+            {
+                if (_controlsOpen || _traitSelectOpen || _inventoryOpen || _clothingOpen || _mapOpen || _notebookOpen)
+                {
+                    CloseSubPanels(session);
+                    return;
+                }
+
+                _pauseMenuOpen = !_pauseMenuOpen;
+                SetPaused(_pauseMenuOpen);
+                return;
+            }
+
+            if (session.IsCharacterDead || _pauseMenuOpen || _traitSelectOpen || _controlsOpen)
             {
                 return;
             }
 
-            // Inventory (Tab or I) — explicitly DOES NOT pause the game (docs/08, 8.6)!
             if (kb.tabKey.wasPressedThisFrame || kb.iKey.wasPressedThisFrame)
             {
                 _inventoryOpen = !_inventoryOpen;
-                if (!_inventoryOpen)
+                if (_inventoryOpen)
+                {
+                    _clothingOpen = false;
+                    _mapOpen = false;
+                    session.PaperMap.SetHeldOpen(false);
+                }
+                else
                 {
                     _openedContainer = null;
                     _examinedItem = null;
                 }
             }
 
-            // 9-Slot Clothing Spreadsheet (K)
             if (kb.kKey.wasPressedThisFrame)
             {
                 _clothingOpen = !_clothingOpen;
+                if (_clothingOpen)
+                {
+                    _inventoryOpen = false;
+                    _mapOpen = false;
+                    session.PaperMap.SetHeldOpen(false);
+                }
             }
 
-            // Two-handed physical Paper Map (M)
             if (kb.mKey.wasPressedThisFrame && session.Inventory.CountById("tourist_map") > 0)
             {
                 _mapOpen = !_mapOpen;
                 session.PaperMap.SetHeldOpen(_mapOpen);
+                if (_mapOpen)
+                {
+                    _inventoryOpen = false;
+                    _clothingOpen = false;
+                }
             }
 
-            // Single-input instant Drop Pack recovery from overload (G) — M3 exit criterion 2!
-            if (kb.gKey.wasPressedThisFrame)
+            if (kb.gKey.wasPressedThisFrame && !UiInputGate.GameplayBlocked)
             {
                 session.Inventory.DropPack();
                 session.SyncInventoryGarmentsToPlayer();
+                session.ShowToast("Pack dropped");
             }
 
-            // Contextual Interact (E) within 2.5 m
-            if (kb.eKey.wasPressedThisFrame)
+            if (kb.f5Key.wasPressedThisFrame)
+            {
+                session.SaveNow("Quick saved (F5)");
+            }
+
+            if (kb.eKey.wasPressedThisFrame && !UiInputGate.GameplayBlocked)
             {
                 if (_focusedContainer != null && _focusedContainer.Container != null)
                 {
@@ -201,14 +286,31 @@ namespace Coldfall.Presentation
                             SimClockHost.Current != null ? SimClockHost.Current.ElapsedGameSeconds : 0d);
                     }
                 }
-                else if (_focusedFire != null)
+                else if (_focusedFire != null || _focusedGenerator != null)
                 {
                     _inventoryOpen = true;
                 }
-                else if (_focusedGenerator != null)
-                {
-                    _inventoryOpen = true;
-                }
+            }
+        }
+
+        private void CloseSubPanels(ColdfallGameSession session)
+        {
+            _inventoryOpen = false;
+            _clothingOpen = false;
+            _mapOpen = false;
+            _notebookOpen = false;
+            _controlsOpen = false;
+            _traitSelectOpen = false;
+            _openedContainer = null;
+            _examinedItem = null;
+            session.PaperMap.SetHeldOpen(false);
+        }
+
+        private static void SetPaused(bool paused)
+        {
+            if (SimClockHost.Current != null)
+            {
+                SimClockHost.Current.IsPaused = paused;
             }
         }
 
@@ -220,45 +322,49 @@ namespace Coldfall.Presentation
                 return;
             }
 
-            var access = session.Accessibility;
-            access.GetAccentPaletteRgb(out var warmRgb, out var dangerRgb, out var sporeRgb);
-            var warmColor = new Color(warmRgb.x, warmRgb.y, warmRgb.z, 1f);
-            var dangerColor = new Color(dangerRgb.x, dangerRgb.y, dangerRgb.z, 1f);
+            EnsureStyles(session.Accessibility.TextScaleMultiplier);
 
-            var fontScale = access.TextScaleMultiplier;
-            var bodyStyle = new GUIStyle(GUI.skin.label)
+            if (!string.IsNullOrEmpty(session.SaveToastMessage) && session.SaveToastTimer > 0f)
             {
-                fontSize = Mathf.RoundToInt(14f * fontScale),
-                wordWrap = true,
-            };
-            var headerStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = Mathf.RoundToInt(18f * fontScale),
-                fontStyle = FontStyle.Bold,
-            };
-            var btnStyle = new GUIStyle(GUI.skin.button)
-            {
-                fontSize = Mathf.RoundToInt(13f * fontScale),
-            };
+                var tr = new Rect(Screen.width - 268f, 56f, 252f, 32f);
+                DrawBorderedPanel(tr, _texCard, _texAccent);
+                GUI.Label(tr, session.SaveToastMessage, _stCenter);
+            }
 
-            // 1. Permadeath Forensic Run Summary (docs/02, 2.7 & M5 criterion 5 instant second run).
-            if (session.IsCharacterDead)
+            if (session.MainMenuShown)
             {
-                DrawForensicRunSummaryModal(session, headerStyle, bodyStyle, btnStyle);
+                DrawMainMenu(session);
+                if (_traitSelectOpen) DrawFiveTraitSelectorModal(session);
+                if (_controlsOpen) DrawControlsAndGoalModal();
                 return;
             }
 
-            // 2. Deliberate Exception #1: Unmissable Bite Notification held until dismissed (docs/08, 8.5).
-            if (_player.Bite.IsInfected && !_biteModalDismissed)
+            if (session.IsCharacterDead)
             {
-                DrawUnmissableBiteNotification(dangerColor, headerStyle, bodyStyle, btnStyle);
+                DrawForensicRunSummaryModal(session);
+                return;
             }
 
-            // 3. Deliberate Exception #2: Opt-in Accessibility Overlays (docs/08, 8.7).
-            if (access.NumericStatusReadout)
+            var access = session.Accessibility;
+            access.GetAccentPaletteRgb(out var warmRgb, out var dangerRgb, out _);
+            var warmColor = new Color(warmRgb.x, warmRgb.y, warmRgb.z, 1f);
+            var dangerColor = new Color(dangerRgb.x, dangerRgb.y, dangerRgb.z, 1f);
+
+            if (!UiInputGate.GameplayBlocked)
             {
-                var hudText = access.FormatOptionalNumericHud(_player.Core, _player.Needs, _player.Stamina);
-                GUI.Box(new Rect(16f, 16f, 620f * fontScale, 34f * fontScale), hudText, btnStyle);
+                DrawCrosshair(warmColor);
+                DrawContextualPromptAndWorldActionRing();
+            }
+
+            if (_showMinimalHud || access.NumericStatusReadout)
+            {
+                DrawObjectiveAndClockStrip(session);
+                DrawBottomLeftVitalsHud(warmColor, dangerColor);
+            }
+
+            if (_player.Bite.IsInfected && !_biteModalDismissed)
+            {
+                DrawUnmissableBiteNotification();
             }
 
             if (access.VisualSoundIndicators && ColdfallAudioDirector.Current != null)
@@ -271,50 +377,168 @@ namespace Coldfall.Presentation
                 var sub = ColdfallAudioDirector.Current.LatestDiegeticSubtitle;
                 if (!string.IsNullOrEmpty(sub))
                 {
-                    var w = 520f * fontScale;
-                    GUI.Box(new Rect((Screen.width - w) * 0.5f, Screen.height - 110f, w, 34f * fontScale), $"[{sub}]", btnStyle);
+                    var w = Mathf.Min(Screen.width - 80f, 520f * access.TextScaleMultiplier);
+                    var sr = new Rect((Screen.width - w) * 0.5f, Screen.height - 108f, w, 34f);
+                    DrawBorderedPanel(sr, _texBgDark, _texBorder);
+                    GUI.Label(sr, $"[{sub}]", _stCenter);
                 }
             }
 
-            // 4. Single-line <= 2.5 m contextual prompt & world-projected timed action bar (docs/08, 8.5-8.6).
-            DrawContextualPromptAndWorldActionRing(bodyStyle);
-
-            // 5. Diegetic & spreadsheet overlays:
-            if (_inventoryOpen)
-            {
-                DrawTwoPanelInventoryAndContextCrafting(session, headerStyle, bodyStyle, btnStyle);
-            }
-
-            if (_clothingOpen)
-            {
-                DrawNineSlotClothingSpreadsheet(session, headerStyle, bodyStyle, btnStyle);
-            }
-
-            if (_mapOpen)
-            {
-                DrawTwoHandedPaperMap(session, headerStyle, bodyStyle, btnStyle);
-            }
-
-            if (_pauseMenuOpen)
-            {
-                DrawPauseAndTenOptionAccessibilityMenu(session, headerStyle, bodyStyle, btnStyle);
-            }
-
-            if (_traitSelectOpen)
-            {
-                DrawFiveTraitSelectorModal(session, headerStyle, btnStyle);
-            }
+            if (_inventoryOpen) DrawTwoPanelInventory(session);
+            if (_clothingOpen) DrawNineSlotClothing(session);
+            if (_mapOpen) DrawPaperMap(session);
+            if (_pauseMenuOpen) DrawPauseMenu(session);
+            if (_traitSelectOpen) DrawFiveTraitSelectorModal(session);
+            if (_controlsOpen) DrawControlsAndGoalModal();
         }
 
-        private void DrawContextualPromptAndWorldActionRing(GUIStyle style)
+        private void DrawMainMenu(ColdfallGameSession session)
+        {
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _texOverlayDim);
+
+            var panelW = 460f;
+            var leftX = 72f;
+            var topY = Mathf.Max(48f, (Screen.height - 470f) * 0.5f);
+
+            GUI.Label(new Rect(leftX, topY, panelW, 64f), "COLDFALL", _stTitle);
+            GUI.Label(new Rect(leftX + 2f, topY + 60f, panelW, 24f), "HALLOW VALLEY  ·  SURVIVAL HORROR", _stSubtitle);
+
+            var goalRect = new Rect(leftX, topY + 102f, panelW, 96f);
+            DrawBorderedPanel(goalRect, _texPanel, _texBorder);
+            GUI.Label(new Rect(goalRect.x + 14f, goalRect.y + 10f, goalRect.width - 28f, 20f), "YOUR GOAL", _stHeader);
+            GUI.Label(
+                new Rect(goalRect.x + 14f, goalRect.y + 32f, goalRect.width - 28f, 56f),
+                "Survive the valley before deep winter arrives on Day 20. Stay warm, dry and fed — search houses for tools and fuel, avoid zombie bites (only 4 antifungal vials exist).",
+                _stBody);
+
+            var btnY = topY + 218f;
+            if (session.HasSavedRun)
+            {
+                if (GUI.Button(new Rect(leftX, btnY, panelW, 44f), "CONTINUE RUN", _stBtnPrimary))
+                {
+                    if (!session.ContinueSavedRun())
+                    {
+                        _traitSelectOpen = true;
+                    }
+                }
+
+                btnY += 54f;
+            }
+
+            if (GUI.Button(new Rect(leftX, btnY, panelW, 44f), "NEW RUN", session.HasSavedRun ? _stBtn : _stBtnPrimary))
+            {
+                _controlsOpen = false;
+                _traitSelectOpen = true;
+            }
+
+            btnY += 54f;
+            if (GUI.Button(new Rect(leftX, btnY, panelW, 40f), "CONTROLS & HOW TO SURVIVE", _stBtn))
+            {
+                _traitSelectOpen = false;
+                _controlsOpen = true;
+            }
+
+            btnY += 50f;
+            if (GUI.Button(new Rect(leftX, btnY, panelW, 40f), "QUIT", _stBtnDanger))
+            {
+                Application.Quit();
+            }
+
+            GUI.Label(
+                new Rect(leftX, Screen.height - 40f, 680f, 24f),
+                "WASD Move  ·  Mouse Look  ·  LMB Charge Attack  ·  RMB Shove  ·  E Interact  ·  Tab Inventory  ·  F5 Save  ·  Esc Pause",
+                _stSmall);
+        }
+
+        private void DrawCrosshair(Color warmColor)
+        {
+            var interactable = _focusedContainer != null || _focusedFire != null || _focusedPortal != null || _focusedGenerator != null;
+            var cx = Screen.width * 0.5f;
+            var cy = Screen.height * 0.5f;
+            var sz = interactable ? 6f : 4f;
+            var prev = GUI.color;
+            GUI.color = interactable ? warmColor : new Color(0.90f, 0.92f, 0.94f, 0.65f);
+            GUI.DrawTexture(new Rect(cx - sz * 0.5f, cy - sz * 0.5f, sz, sz), _texWhite);
+            GUI.color = prev;
+        }
+
+        private void DrawObjectiveAndClockStrip(ColdfallGameSession session)
+        {
+            var clock = SimClockHost.Current;
+            var day = clock != null ? clock.Day : 1;
+            var hour = clock != null ? Mathf.FloorToInt(clock.HourOfDay) : 6;
+            var min = clock != null ? Mathf.FloorToInt((clock.HourOfDay - hour) * 60f) : 0;
+            var season = day >= WorldDecayCalendar.WinterArrivalDay ? "WINTER" : "AUTUMN";
+
+            var goalText = _player.Bite.IsInfected
+                ? "URGENT: Find & inject an Antifungal Vial indoors (only 4 exist in valley)"
+                : day < WorldDecayCalendar.WinterArrivalDay
+                    ? "GOAL: Stay warm & fed  ·  Search houses & prepare for Winter (Day 20)"
+                    : "GOAL: Survive deep winter  ·  Ration fuel, food & clean water";
+
+            var gr = new Rect(16f, 14f, Mathf.Min(490f, Screen.width * 0.48f), 32f);
+            DrawBorderedPanel(gr, _texBgDark, _player.Bite.IsInfected ? _texDanger : _texBorder);
+            GUI.Label(new Rect(gr.x + 12f, gr.y + 6f, gr.width - 20f, 20f), goalText, _stSmall);
+
+            var inv = session.Inventory;
+            var clockText = $"DAY {day}  ·  {season}  ·  {hour:D2}:{min:D2}  ·  {inv.TotalWeightKg:F1}/{inv.CapacityKg:F0} kg";
+            var cr = new Rect(Screen.width - 316f, 14f, 300f, 32f);
+            DrawBorderedPanel(cr, _texBgDark, _texBorder);
+            GUI.Label(cr, clockText, _stCenter);
+        }
+
+        private void DrawBottomLeftVitalsHud(Color warmColor, Color dangerColor)
+        {
+            var card = new Rect(16f, Screen.height - 134f, 252f, 118f);
+            DrawBorderedPanel(card, _texBgDark, _texBorder);
+
+            var hp01 = Mathf.Clamp01(_player.Body.Blood / Body.MaxBlood);
+            var warmth01 = Mathf.InverseLerp(28f, 37.2f, _player.Core.Celsius);
+            var hunger01 = Mathf.Clamp01(_player.Needs.Calories / 2500f);
+            var thirst01 = Mathf.Clamp01(_player.Needs.HydrationPercent / 100f);
+            var stam01 = Mathf.Clamp01(_player.Stamina.Normalized);
+
+            var hpCol = hp01 < 0.35f ? dangerColor : new Color(0.76f, 0.28f, 0.24f, 1f);
+            var warmCol = _player.Core.Celsius < 35.0f ? new Color(0.36f, 0.56f, 0.78f, 1f) : warmColor;
+            var foodCol = new Color(0.66f, 0.54f, 0.34f, 1f);
+            var waterCol = new Color(0.35f, 0.58f, 0.68f, 1f);
+            var stamCol = new Color(0.72f, 0.76f, 0.78f, 1f);
+
+            var x = card.x + 12f;
+            var y = card.y + 10f;
+            var w = card.width - 24f;
+            DrawVitalBar(x, y, w, "HEALTH", $"{Mathf.RoundToInt(hp01 * 100f)}%", hp01, hpCol); y += 20f;
+            DrawVitalBar(x, y, w, "WARMTH", $"{_player.Core.Celsius:F1} C", warmth01, warmCol); y += 20f;
+            DrawVitalBar(x, y, w, "HUNGER", $"{Mathf.RoundToInt(hunger01 * 100f)}%", hunger01, foodCol); y += 20f;
+            DrawVitalBar(x, y, w, "THIRST", $"{Mathf.RoundToInt(thirst01 * 100f)}%", thirst01, waterCol); y += 20f;
+            DrawVitalBar(x, y, w, "STAMINA", $"{Mathf.RoundToInt(stam01 * 100f)}%", stam01, stamCol);
+
+            GUI.Label(
+                new Rect(280f, Screen.height - 34f, 520f, 20f),
+                "[Tab] Inventory  [K] Clothing  [M] Map  [C] Card  [F5] Save  [Esc] Menu",
+                _stSmall);
+        }
+
+        private void DrawVitalBar(float x, float y, float w, string label, string value, float pct, Color fill)
+        {
+            GUI.Label(new Rect(x, y, 64f, 16f), label, _stSmall);
+            var bx = x + 66f;
+            var bw = w - 118f;
+            GUI.DrawTexture(new Rect(bx, y + 3f, bw, 10f), _texCard);
+            var prev = GUI.color;
+            GUI.color = fill;
+            GUI.DrawTexture(new Rect(bx + 1f, y + 4f, Mathf.Max(0f, (bw - 2f) * pct), 8f), _texWhite);
+            GUI.color = prev;
+            GUI.Label(new Rect(bx + bw + 6f, y, 48f, 16f), value, _stSmall);
+        }
+
+        private void DrawContextualPromptAndWorldActionRing()
         {
             string prompt = null;
             if (_focusedContainer != null && _focusedContainer.Container != null)
             {
                 var c = _focusedContainer.Container;
-                prompt = c.IsSearched
-                    ? $"[E] Open {c.DisplayName}"
-                    : $"[Hold E] Search {c.DisplayName} (5 m rummage)";
+                prompt = c.IsSearched ? $"[E] Open {c.DisplayName}" : $"[Hold E] Search {c.DisplayName}";
 
                 if (c.IsSearchInProgress && Camera.main != null)
                 {
@@ -322,209 +546,169 @@ namespace Coldfall.Presentation
                     if (screenPt.z > 0f)
                     {
                         var pct = Mathf.Clamp01(c.ActiveSearchElapsedSeconds / Mathf.Max(0.1f, c.SearchDurationSeconds));
-                        var rx = screenPt.x - 60f;
-                        var ry = Screen.height - screenPt.y - 12f;
-                        GUI.Box(new Rect(rx, ry, 120f, 18f), string.Empty);
-                        GUI.Box(new Rect(rx + 2f, ry + 2f, 116f * pct, 14f), $"Searching {(int)(pct * 100f)}%");
+                        var pr = new Rect(screenPt.x - 75f, Screen.height - screenPt.y - 12f, 150f, 22f);
+                        DrawBorderedPanel(pr, _texBgDark, _texBorder);
+                        var prev = GUI.color;
+                        GUI.color = new Color(0.88f, 0.54f, 0.18f, 1f);
+                        GUI.DrawTexture(new Rect(pr.x + 2f, pr.y + 2f, (pr.width - 4f) * pct, pr.height - 4f), _texWhite);
+                        GUI.color = prev;
+                        GUI.Label(pr, $"Searching {(int)(pct * 100f)}%", _stCenter);
                     }
                 }
             }
             else if (_focusedFire != null)
             {
-                prompt = _focusedFire.IsLit ? "[E] Fire Actions (Cook / Boil / Add Fuel)" : "[E] Light Stove / Fireplace";
+                prompt = _focusedFire.IsLit ? "[E] Fire Actions (Cook / Boil / Fuel)" : "[E] Light Stove / Fireplace";
             }
             else if (_focusedGenerator != null && _focusedGenerator.Simulation != null)
             {
                 prompt = _focusedGenerator.Simulation.IsRestored
-                    ? "[E] Dam Auxiliary Diesel Generator (40 m noise)"
-                    : "[E] Inspect Broken Dam Generator (Needs Quarry Governor + Wrench + Diesel)";
+                    ? "[E] Dam Diesel Generator"
+                    : "[E] Inspect Broken Generator (Governor + Wrench + Diesel)";
             }
 
             if (!string.IsNullOrEmpty(prompt))
             {
-                var centered = new GUIStyle(style) { alignment = TextAnchor.MiddleCenter };
-                GUI.Label(new Rect(Screen.width * 0.5f - 260f, Screen.height - 56f, 520f, 32f), prompt, centered);
+                var r = new Rect(Screen.width * 0.5f - 230f, Screen.height - 76f, 460f, 30f);
+                DrawBorderedPanel(r, _texBgDark, _texAccent);
+                GUI.Label(r, prompt, _stCenter);
             }
         }
 
-        private void DrawUnmissableBiteNotification(Color danger, GUIStyle header, GUIStyle body, GUIStyle btn)
-        {
-            var rect = new Rect(Screen.width * 0.5f - 240f, 80f, 480f, 155f);
-            var prev = GUI.backgroundColor;
-            GUI.backgroundColor = danger;
-            GUI.Box(rect, string.Empty);
-            GUI.backgroundColor = prev;
-
-            GUILayout.BeginArea(new Rect(rect.x + 16f, rect.y + 12f, rect.width - 32f, rect.height - 24f));
-            GUILayout.Label("THE SKIN IS BROKEN — YOU HAVE BEEN BITTEN", header);
-            GUILayout.Label(
-                "Systemic fungal infection is certain. First injectable antifungal dose must be taken within 24 hours, followed by two doses 24 h apart while resting indoors.",
-                body);
-            if (GUILayout.Button("Acknowledge", btn))
-            {
-                _biteModalDismissed = true;
-                _player.Bite.AcknowledgeBiteNotification();
-            }
-
-            GUILayout.EndArea();
-        }
-
-        private void DrawVisualSoundDirectionalRing(
-            IReadOnlyList<VisualSoundIndicatorPulse> pulses,
-            Color warmColor,
-            Color dangerColor)
-        {
-            if (pulses == null || pulses.Count == 0)
-            {
-                return;
-            }
-
-            var cx = Screen.width * 0.5f;
-            var cy = Screen.height * 0.5f;
-            var radius = Mathf.Min(Screen.width, Screen.height) * 0.24f;
-
-            for (var i = 0; i < pulses.Count; i++)
-            {
-                var p = pulses[i];
-                var rad = p.AzimuthDegrees * Mathf.Deg2Rad;
-                var px = cx + Mathf.Sin(rad) * radius;
-                var py = cy - Mathf.Cos(rad) * radius;
-                var sz = Mathf.Lerp(12f, 26f, p.Intensity01);
-
-                var prev = GUI.color;
-                GUI.color = p.IsThreat ? dangerColor : warmColor;
-                var elevTag = p.ElevationBand == VerticalElevationBand.Above ? "^"
-                    : p.ElevationBand == VerticalElevationBand.Below ? "v" : "o";
-                GUI.Box(new Rect(px - sz * 0.5f, py - sz * 0.5f, sz, sz), elevTag);
-                GUI.color = prev;
-            }
-        }
-
-        private void DrawTwoPanelInventoryAndContextCrafting(
-            ColdfallGameSession session,
-            GUIStyle header,
-            GUIStyle body,
-            GUIStyle btn)
+        private void DrawTwoPanelInventory(ColdfallGameSession session)
         {
             var inv = session.Inventory;
             var invCulture = CultureInfo.InvariantCulture;
-            var panelRect = new Rect(40f, 60f, Screen.width - 80f, Screen.height - 130f);
-            GUI.Box(panelRect, string.Empty);
+            var pad = 42f;
+            var panelRect = new Rect(pad, 58f, Screen.width - pad * 2f, Screen.height - 110f);
+            DrawBorderedPanel(panelRect, _texPanel, _texBorder);
 
-            GUILayout.BeginArea(new Rect(panelRect.x + 14f, panelRect.y + 12f, panelRect.width - 28f, panelRect.height - 24f));
-            GUILayout.BeginHorizontal();
+            GUI.Label(new Rect(panelRect.x + 18f, panelRect.y + 12f, 340f, 26f), "INVENTORY & CRAFTING", _stHeader);
+            if (GUI.Button(new Rect(panelRect.xMax - 134f, panelRect.y + 10f, 118f, 28f), "CLOSE [Tab]", _stBtnPrimary))
+            {
+                CloseSubPanels(session);
+                return;
+            }
 
-            // LEFT PANEL: SELF (Weight bar + Encumbrance + Drop Pack + Items + Contextual Actions)
-            GUILayout.BeginVertical(GUILayout.Width(panelRect.width * 0.50f));
+            var contentRect = new Rect(panelRect.x + 18f, panelRect.y + 46f, panelRect.width - 36f, panelRect.height - 62f);
+            var leftW = contentRect.width * 0.53f;
+            var rightX = contentRect.x + leftW + 18f;
+            var rightW = contentRect.width - leftW - 18f;
+
+            GUILayout.BeginArea(new Rect(contentRect.x, contentRect.y, leftW, contentRect.height));
             var enc = inv.Encumbrance;
-            GUILayout.Label(
-                $"SELF — {inv.TotalWeightKg.ToString("F2", invCulture)} / {inv.CapacityKg.ToString("F1", invCulture)} kg ({enc.Band})",
-                header);
+            var wtPct = Mathf.Clamp01(inv.TotalWeightKg / Mathf.Max(0.1f, inv.CapacityKg));
+            GUILayout.Label($"CARRIED: {inv.TotalWeightKg.ToString("F2", invCulture)} / {inv.CapacityKg.ToString("F1", invCulture)} kg  ({enc.Band})", _stHeader);
 
+            var wtBar = GUILayoutUtility.GetRect(leftW - 4f, 10f);
+            GUI.DrawTexture(wtBar, _texCard);
+            var prev = GUI.color;
+            GUI.color = wtPct > 1f ? new Color(0.8f, 0.25f, 0.2f) : new Color(0.88f, 0.54f, 0.18f);
+            GUI.DrawTexture(new Rect(wtBar.x + 1f, wtBar.y + 1f, (wtBar.width - 2f) * wtPct, wtBar.height - 2f), _texWhite);
+            GUI.color = prev;
+
+            GUILayout.Space(6f);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Drop Pack [G]", btn))
+            if (GUILayout.Button("Drop Pack [G]", _stBtn, GUILayout.Height(28f)))
             {
                 inv.DropPack();
                 session.SyncInventoryGarmentsToPlayer();
             }
 
+            if (GUILayout.Button("Clothing [K]", _stBtn, GUILayout.Height(28f)))
+            {
+                _inventoryOpen = false;
+                _clothingOpen = true;
+                GUILayout.EndHorizontal();
+                GUILayout.EndArea();
+                return;
+            }
+
             if (inv.CountById("known_recipes_notebook") > 0
-                && GUILayout.Button(_notebookOpen ? "Hide Recipes Reference" : "Read Known-Recipes Notebook", btn))
+                && GUILayout.Button(_notebookOpen ? "Hide Notebook" : "Recipes Note", _stBtn, GUILayout.Height(28f)))
             {
                 _notebookOpen = !_notebookOpen;
             }
 
             GUILayout.EndHorizontal();
+            GUILayout.Space(8f);
 
-            _invLeftScroll = GUILayout.BeginScrollView(_invLeftScroll, GUILayout.Height(panelRect.height * 0.48f));
+            _invLeftScroll = GUILayout.BeginScrollView(_invLeftScroll, GUILayout.Height(contentRect.height * 0.54f));
             var allItems = inv.FlattenAllItems();
+            if (allItems.Count == 0)
+            {
+                GUILayout.Label("Your pack is empty.", _stBody);
+            }
+
             for (var i = 0; i < allItems.Count; i++)
             {
                 var item = allItems[i];
-                GUILayout.BeginHorizontal();
-                var countSuffix = item.StackCount > 1 ? $" x{item.StackCount}" : string.Empty;
-                GUILayout.Label($"{item.Spec.DisplayName}{countSuffix} ({item.TotalWeightKg:F2} kg)", body);
+                GUILayout.BeginHorizontal(_stCard);
+                var countSuffix = item.StackCount > 1 ? $"  x{item.StackCount}" : string.Empty;
+                GUILayout.Label($"{item.Spec.DisplayName}{countSuffix}", _stBody);
+                GUILayout.Label($"{item.TotalWeightKg:F2} kg", _stSmall, GUILayout.Width(58f));
 
-                if (GUILayout.Button("Examine", btn, GUILayout.Width(76f)))
+                if (GUILayout.Button("Info", _stBtn, GUILayout.Width(48f), GUILayout.Height(24f)))
                 {
                     _examinedItem = item;
+                    _notebookOpen = false;
                 }
 
-                if (item.Spec.IsClothing && GUILayout.Button("Wear", btn, GUILayout.Width(56f)))
+                if (item.Spec.IsClothing && GUILayout.Button("Wear", _stBtnPrimary, GUILayout.Width(54f), GUILayout.Height(24f)))
                 {
                     inv.EquipClothing(item);
                     session.SyncInventoryGarmentsToPlayer();
+                    break;
                 }
-                else if ((item.Spec.Category == ItemCategory.Food || item.Spec.Category == ItemCategory.Drink || item.Spec.Category == ItemCategory.Medical || item.Spec.HasTag(ItemTags.Manual) || item.Spec.HasTag(ItemTags.RecipePrint))
-                         && GUILayout.Button("Use", btn, GUILayout.Width(52f)))
+
+                if ((item.Spec.Category == ItemCategory.Food || item.Spec.Category == ItemCategory.Drink || item.Spec.Category == ItemCategory.Medical || item.Spec.HasTag(ItemTags.Manual) || item.Spec.HasTag(ItemTags.RecipePrint))
+                    && GUILayout.Button("Use", _stBtnPrimary, GUILayout.Width(48f), GUILayout.Height(24f)))
                 {
                     session.ConsumeInventoryItem(item);
+                    break;
                 }
 
                 if (_openedContainer != null && _openedContainer.Container != null
-                    && GUILayout.Button("Cache ->", btn, GUILayout.Width(74f)))
+                    && GUILayout.Button("Store", _stBtn, GUILayout.Width(54f), GUILayout.Height(24f)))
                 {
                     if (_openedContainer.Container.TryDeposit(item))
                     {
                         inv.RemoveInstanceAnywhere(item);
                         session.SyncInventoryGarmentsToPlayer();
+                        break;
                     }
                 }
 
                 GUILayout.EndHorizontal();
+                GUILayout.Space(3f);
             }
 
             GUILayout.EndScrollView();
 
-            // Examine readout (No hidden stats, docs/06, 6.1) or Reference-only Notebook:
+            GUILayout.Space(6f);
             if (_notebookOpen)
             {
-                GUILayout.Label(session.Crafting.ReadKnownRecipesNotebook(), body);
+                GUILayout.Label(session.Crafting.ReadKnownRecipesNotebook(), _stSmall);
             }
             else if (_examinedItem != null)
             {
-                GUILayout.Label(ItemExamine.Inspect(_examinedItem).FormattedText, body);
+                GUILayout.BeginVertical(_stCard);
+                GUILayout.Label(ItemExamine.Inspect(_examinedItem).FormattedText, _stSmall);
+                GUILayout.EndVertical();
             }
 
-            // Context-only crafting (InHand / Fire Radial / Portal / Dam Generator — NO global browser):
-            var activeCtx = _focusedFire != null && _focusedFire.IsLit ? InteractionContext.AtFire
-                : _focusedPortal != null ? InteractionContext.AtPortal
-                : _focusedGenerator != null ? InteractionContext.AtDamGenerator
-                : InteractionContext.InHand;
-            var stationTags = activeCtx == InteractionContext.AtFire ? new[] { ItemTags.HeatSource } : null;
-            var contextRecipes = session.Crafting.GetAvailableInContext(activeCtx, inv, stationTags);
-            if (contextRecipes.Count > 0)
-            {
-                GUILayout.Label($"Contextual Actions ({activeCtx}):", header);
-                for (var r = 0; r < Mathf.Min(5, contextRecipes.Count); r++)
-                {
-                    var rec = contextRecipes[r];
-                    if (GUILayout.Button(rec.DisplayName, btn))
-                    {
-                        var nb = NoiseWorld.Current != null ? NoiseWorld.Current.Buffer : null;
-                        session.Crafting.TryExecute(rec, activeCtx, inv, session.Proficiencies, stationTags, nb);
-                        if (rec.Id == "restore_dam_generator" && _focusedGenerator != null && _focusedGenerator.Simulation != null)
-                        {
-                            _focusedGenerator.Simulation.TryRestoreFuelAndStart(true, true, 10f, nb);
-                        }
-                    }
-                }
-            }
+            GUILayout.EndArea();
 
-            GUILayout.EndVertical();
-
-            // RIGHT PANEL: CONTAINER / FIRE / GENERATOR
-            GUILayout.BeginVertical(GUILayout.Width(panelRect.width * 0.45f));
+            GUILayout.BeginArea(new Rect(rightX, contentRect.y, rightW, contentRect.height));
             if (_openedContainer != null && _openedContainer.Container != null)
             {
                 var c = _openedContainer.Container;
-                GUILayout.Label($"{c.DisplayName.ToUpperInvariant()} ({c.TotalWeightKg:F1} / {c.CapacityKg:F0} kg)", header);
-
+                GUILayout.Label($"{c.DisplayName.ToUpperInvariant()}  ({c.TotalWeightKg:F1}/{c.CapacityKg:F0} kg)", _stHeader);
                 if (c.Items.Count > 0)
                 {
                     var wouldOverload = inv.TotalWeightKg + c.TotalWeightKg > inv.CapacityKg;
-                    var moveAllLabel = _overloadConfirmPending ? "Confirm Overload Move All!" : "Move Everything";
-                    if (GUILayout.Button(moveAllLabel, btn))
+                    var moveLabel = _overloadConfirmPending ? "Confirm Overload Take All" : "Take Everything";
+                    if (GUILayout.Button(moveLabel, _stBtnPrimary, GUILayout.Height(28f)))
                     {
                         if (wouldOverload && !_overloadConfirmPending)
                         {
@@ -541,84 +725,106 @@ namespace Coldfall.Presentation
                     }
                 }
 
-                _invRightScroll = GUILayout.BeginScrollView(_invRightScroll);
+                GUILayout.Space(6f);
+                _invRightScroll = GUILayout.BeginScrollView(_invRightScroll, GUILayout.Height(contentRect.height * 0.50f));
                 for (var i = 0; i < c.Items.Count; i++)
                 {
                     var ci = c.Items[i];
-                    GUILayout.BeginHorizontal();
-                    if (GUILayout.Button("<- Take", btn, GUILayout.Width(72f)))
+                    GUILayout.BeginHorizontal(_stCard);
+                    GUILayout.Label($"{ci.Spec.DisplayName} x{ci.StackCount}  ({ci.TotalWeightKg:F2} kg)", _stBody);
+                    if (GUILayout.Button("Take", _stBtnPrimary, GUILayout.Width(60f), GUILayout.Height(24f)))
                     {
                         c.TryTake(ci, inv, count: 1, allowOverload: true);
                         break;
                     }
-
-                    GUILayout.Label($"{ci.Spec.DisplayName} x{ci.StackCount} ({ci.TotalWeightKg:F2} kg)", body);
                     GUILayout.EndHorizontal();
+                    GUILayout.Space(3f);
                 }
 
                 GUILayout.EndScrollView();
             }
             else if (_focusedFire != null && _focusedFire.Fire != null)
             {
-                GUILayout.Label("FIRE RADIAL", header);
-                if (!_focusedFire.IsLit && inv.HasItemWithTag(ItemTags.HeatSource))
+                GUILayout.Label("FIRE ACTIONS", _stHeader);
+                if (!_focusedFire.IsLit && inv.HasItemWithTag(ItemTags.HeatSource) && GUILayout.Button("Light Fire", _stBtnPrimary, GUILayout.Height(30f)))
                 {
-                    if (GUILayout.Button("Light Fire", btn))
-                    {
-                        _focusedFire.Fire.Light();
-                    }
+                    _focusedFire.Fire.Light();
                 }
 
-                if (inv.CountById("dry_firewood") > 0 && GUILayout.Button("Add Dry Firewood (+1.0 kg)", btn))
+                if (inv.CountById("dry_firewood") > 0 && GUILayout.Button("Add Dry Firewood (+1.0 kg)", _stBtn, GUILayout.Height(30f)))
                 {
-                    if (inv.ConsumeById("dry_firewood", 1))
-                    {
-                        _focusedFire.Fire.AddFuel(1.0f);
-                    }
+                    if (inv.ConsumeById("dry_firewood", 1)) _focusedFire.Fire.AddFuel(1.0f);
                 }
 
-                if (_focusedFire.IsLit && GUILayout.Button("Extinguish", btn))
+                if (_focusedFire.IsLit && GUILayout.Button("Extinguish", _stBtnDanger, GUILayout.Height(30f)))
                 {
                     _focusedFire.Fire.Extinguish();
                 }
             }
             else
             {
-                GUILayout.Label("GROUND / NEARBY", header);
-                GUILayout.Label("Look at a cabinet, chest freezer, fire, or generator within 2.5 m and press [E].", body);
+                GUILayout.Label("NEARBY", _stHeader);
+                GUILayout.BeginVertical(_stCard);
+                GUILayout.Label("Look at a cabinet, workbench, fireplace or generator within 2.5 m and press [E] to interact.", _stBody);
+                GUILayout.EndVertical();
             }
 
-            GUILayout.EndVertical();
-            GUILayout.EndHorizontal();
+            GUILayout.Space(12f);
+            var activeCtx = _focusedFire != null && _focusedFire.IsLit ? InteractionContext.AtFire
+                : _focusedPortal != null ? InteractionContext.AtPortal
+                : _focusedGenerator != null ? InteractionContext.AtDamGenerator
+                : InteractionContext.InHand;
+            var stationTags = activeCtx == InteractionContext.AtFire ? new[] { ItemTags.HeatSource } : null;
+            var contextRecipes = session.Crafting.GetAvailableInContext(activeCtx, inv, stationTags);
+            GUILayout.Label($"CRAFTING ({activeCtx})", _stHeader);
+            if (contextRecipes.Count == 0)
+            {
+                GUILayout.Label("No recipes available with current items/station.", _stSmall);
+            }
+            else
+            {
+                for (var r = 0; r < Mathf.Min(6, contextRecipes.Count); r++)
+                {
+                    var rec = contextRecipes[r];
+                    if (GUILayout.Button(rec.DisplayName, _stBtn, GUILayout.Height(28f)))
+                    {
+                        var nb = NoiseWorld.Current != null ? NoiseWorld.Current.Buffer : null;
+                        session.Crafting.TryExecute(rec, activeCtx, inv, session.Proficiencies, stationTags, nb);
+                        if (rec.Id == "restore_dam_generator" && _focusedGenerator != null && _focusedGenerator.Simulation != null)
+                        {
+                            _focusedGenerator.Simulation.TryRestoreFuelAndStart(true, true, 10f, nb);
+                        }
+                    }
+                    GUILayout.Space(3f);
+                }
+            }
+
             GUILayout.EndArea();
         }
 
-        private void DrawNineSlotClothingSpreadsheet(
-            ColdfallGameSession session,
-            GUIStyle header,
-            GUIStyle body,
-            GUIStyle btn)
+        private void DrawNineSlotClothing(ColdfallGameSession session)
         {
-            var rect = new Rect(90f, 70f, Screen.width - 180f, Screen.height - 150f);
-            GUI.Box(rect, string.Empty);
-            GUILayout.BeginArea(new Rect(rect.x + 16f, rect.y + 12f, rect.width - 32f, rect.height - 24f));
-            GUILayout.Label("CLOTHING LAYERS (9 SLOTS — HOVER OR SELECT FOR EXACT NUMBERS)", header);
+            var rect = new Rect(90f, 68f, Screen.width - 180f, Screen.height - 136f);
+            DrawBorderedPanel(rect, _texPanel, _texBorder);
+            GUI.Label(new Rect(rect.x + 18f, rect.y + 12f, 420f, 24f), "CLOTHING LAYERS (9 SLOTS)", _stHeader);
+            if (GUI.Button(new Rect(rect.xMax - 126f, rect.y + 10f, 110f, 28f), "CLOSE [K]", _stBtnPrimary))
+            {
+                _clothingOpen = false;
+                return;
+            }
 
+            GUILayout.BeginArea(new Rect(rect.x + 18f, rect.y + 46f, rect.width - 36f, rect.height - 60f));
             foreach (GarmentSlot slot in Enum.GetValues(typeof(GarmentSlot)))
             {
-                GUILayout.BeginHorizontal();
-                GUILayout.Label(slot.ToString().PadRight(12), body, GUILayout.Width(115f));
+                GUILayout.BeginHorizontal(_stCard);
+                GUILayout.Label(slot.ToString(), _stHeader, GUILayout.Width(120f));
                 if (session.Inventory.WornSlots.TryGetValue(slot, out var worn))
                 {
                     GUILayout.Label(
-                        $"{worn.Spec.DisplayName} | Ins {worn.EffectiveInsulation:F2}/{worn.EffectiveMaxInsulation:F2} | WProof {worn.EffectiveWaterproof:F2} | Bulk {worn.Spec.Bulk:F2} | Wet {(int)(worn.Wetness * 100f)}% | Cond {(int)(worn.Condition * 100f)}%",
-                        body);
-                    if (GUILayout.Button("Inspect", btn, GUILayout.Width(72f)))
-                    {
-                        _hoveredGarment = worn;
-                    }
-
-                    if (GUILayout.Button("Strip", btn, GUILayout.Width(64f)))
+                        $"{worn.Spec.DisplayName}  ·  Ins {worn.EffectiveInsulation:F1}  ·  Wet {(int)(worn.Wetness * 100f)}%  ·  Cond {(int)(worn.Condition * 100f)}%",
+                        _stBody);
+                    if (GUILayout.Button("Info", _stBtn, GUILayout.Width(52f), GUILayout.Height(24f))) _hoveredGarment = worn;
+                    if (GUILayout.Button("Remove", _stBtnDanger, GUILayout.Width(72f), GUILayout.Height(24f)))
                     {
                         session.Inventory.UnequipClothing(slot);
                         session.SyncInventoryGarmentsToPlayer();
@@ -626,75 +832,78 @@ namespace Coldfall.Presentation
                 }
                 else
                 {
-                    GUILayout.Label("(empty)", body);
+                    GUILayout.Label("(empty)", _stSmall);
                 }
 
                 GUILayout.EndHorizontal();
+                GUILayout.Space(3f);
             }
 
             if (_hoveredGarment != null)
             {
                 GUILayout.Space(8f);
-                GUILayout.Label(ItemExamine.Inspect(_hoveredGarment).FormattedText, body);
+                GUILayout.BeginVertical(_stCard);
+                GUILayout.Label(ItemExamine.Inspect(_hoveredGarment).FormattedText, _stSmall);
+                GUILayout.EndVertical();
             }
 
             GUILayout.EndArea();
         }
 
-        private void DrawTwoHandedPaperMap(
-            ColdfallGameSession session,
-            GUIStyle header,
-            GUIStyle body,
-            GUIStyle btn)
+        private void DrawPaperMap(ColdfallGameSession session)
         {
-            var rect = new Rect(110f, 55f, Screen.width - 220f, Screen.height - 110f);
-            GUI.Box(rect, string.Empty);
-            GUILayout.BeginArea(new Rect(rect.x + 18f, rect.y + 14f, rect.width - 36f, rect.height - 28f));
+            var rect = new Rect(100f, 56f, Screen.width - 200f, Screen.height - 112f);
+            DrawBorderedPanel(rect, _texPanel, _texBorder);
+            GUI.Label(new Rect(rect.x + 18f, rect.y + 12f, 500f, 24f), "HALLOW COUNTY TOURIST MAP (NO GPS DOT)", _stHeader);
+            if (GUI.Button(new Rect(rect.xMax - 126f, rect.y + 10f, 110f, 28f), "CLOSE [M]", _stBtnPrimary))
+            {
+                _mapOpen = false;
+                session.PaperMap.SetHeldOpen(false);
+                return;
+            }
 
+            GUILayout.BeginArea(new Rect(rect.x + 18f, rect.y + 44f, rect.width - 36f, rect.height - 58f));
             var hasCompass = session.Inventory.CountById("magnetic_compass") > 0;
-            var headingNote = hasCompass
-                ? $"Orienteering Compass Bearing: {Mathf.RoundToInt(_player.transform.eulerAngles.y)} deg"
-                : "No compass — orient by skyline landmarks (Dam North, Lookout West, Quarry East, Ferris Wheel East-Town)";
-            GUILayout.Label($"HALLOW COUNTY TOURIST MAP (TWO HANDS OCCUPIED) — {headingNote}", header);
-            GUILayout.Label("Notice: No GPS dot. Pencil glyphs can only be marked where you stand or from Westridge Lookout.", body);
-
+            GUILayout.Label(
+                hasCompass
+                    ? $"Compass Bearing: {Mathf.RoundToInt(_player.transform.eulerAngles.y)} deg"
+                    : "Orient by skyline landmarks: Dam North · Lookout West · Quarry East · Ferris Wheel East-Town",
+                _stSmall);
+            GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
             foreach (PaperMapGlyph g in Enum.GetValues(typeof(PaperMapGlyph)))
             {
-                if (GUILayout.Button(_selectedMapGlyph == g ? $"[{g}]" : g.ToString(), btn))
+                if (GUILayout.Button(_selectedMapGlyph == g ? $"[{g}]" : g.ToString(), _selectedMapGlyph == g ? _stBtnPrimary : _stBtn, GUILayout.Height(26f)))
                 {
                     _selectedMapGlyph = g;
                 }
             }
 
-            if (GUILayout.Button("Pencil Mark Current Spot", btn))
+            if (GUILayout.Button("Mark Here", _stBtnPrimary, GUILayout.Height(26f)))
             {
                 var p = _player.transform.position;
-                session.PaperMap.TryPlacePencilMarker(
-                    _selectedMapGlyph,
-                    new float2(p.x, p.z),
-                    new float3(p.x, p.y, p.z),
-                    session.Calendar.EffectiveWeather);
+                session.PaperMap.TryPlacePencilMarker(_selectedMapGlyph, new float2(p.x, p.z), new float3(p.x, p.y, p.z), session.Calendar.EffectiveWeather);
             }
 
             GUILayout.EndHorizontal();
+            GUILayout.Space(8f);
 
-            // Schematic valley bowl map canvas (districts, 7 landmarks, and pencilled glyphs — ZERO player dot!):
-            var mapCanvas = GUILayoutUtility.GetRect(rect.width - 44f, rect.height - 150f);
-            GUI.Box(mapCanvas, string.Empty);
-
+            var canvas = GUILayoutUtility.GetRect(rect.width - 40f, rect.height - 132f);
+            DrawBorderedPanel(canvas, _texCard, _texBorder);
             for (var i = 0; i < ValleyTopologyAndLandmarks.Landmarks.Count; i++)
             {
                 var lm = ValleyTopologyAndLandmarks.Landmarks[i];
-                var uv = WorldToMapCanvas(new float2(lm.BasePosition.x, lm.BasePosition.z), mapCanvas);
-                GUI.Label(new Rect(uv.x - 55f, uv.y - 10f, 150f, 22f), $"* {lm.DisplayName}", body);
+                var uv = WorldToMapCanvas(new float2(lm.BasePosition.x, lm.BasePosition.z), canvas);
+                GUI.Label(new Rect(uv.x - 55f, uv.y - 10f, 160f, 22f), $"• {lm.DisplayName}", _stSmall);
             }
 
             for (var i = 0; i < session.PaperMap.Markers.Count; i++)
             {
                 var mk = session.PaperMap.Markers[i];
-                var uv = WorldToMapCanvas(mk.WorldXZ, mapCanvas);
-                GUI.Box(new Rect(uv.x - 28f, uv.y - 10f, 64f, 20f), mk.Glyph.ToString());
+                var uv = WorldToMapCanvas(mk.WorldXZ, canvas);
+                var mr = new Rect(uv.x - 32f, uv.y - 11f, 64f, 22f);
+                DrawBorderedPanel(mr, _texAccent, _texBorder);
+                GUI.Label(mr, mk.Glyph.ToString(), _stCenter);
             }
 
             GUILayout.EndArea();
@@ -704,152 +913,317 @@ namespace Coldfall.Presentation
         {
             var nx = Mathf.InverseLerp(-750f, 750f, worldXZ.x);
             var nz = Mathf.InverseLerp(-750f, 750f, worldXZ.y);
-            return new Vector2(
-                canvas.x + 24f + nx * (canvas.width - 48f),
-                canvas.y + (1f - nz) * (canvas.height - 24f));
+            return new Vector2(canvas.x + 28f + nx * (canvas.width - 56f), canvas.y + (1f - nz) * (canvas.height - 28f));
         }
 
-        private void DrawPauseAndTenOptionAccessibilityMenu(
-            ColdfallGameSession session,
-            GUIStyle header,
-            GUIStyle body,
-            GUIStyle btn)
+        private void DrawPauseMenu(ColdfallGameSession session)
         {
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _texOverlayDim);
             var a = session.Accessibility;
-            var rect = new Rect(Screen.width * 0.5f - 280f, 45f, 560f, Screen.height - 90f);
-            GUI.Box(rect, string.Empty);
+            var rect = new Rect(Screen.width * 0.5f - 310f, 44f, 620f, Screen.height - 88f);
+            DrawBorderedPanel(rect, _texPanel, _texBorder);
 
-            GUILayout.BeginArea(new Rect(rect.x + 18f, rect.y + 14f, rect.width - 36f, rect.height - 28f));
-            GUILayout.Label("PAUSED — ACCESSIBILITY & SESSION (docs/08, 8.7)", header);
-
-            a.VisualSoundIndicators = GUILayout.Toggle(a.VisualSoundIndicators, " 1. Visual sound directional indicators");
-            a.NumericStatusReadout = GUILayout.Toggle(a.NumericStatusReadout, " 2. Numeric status readout (full HUD mode)");
-            a.SubtitlesForDiegeticAudio = GUILayout.Toggle(a.SubtitlesForDiegeticAudio, " 3. Subtitles for diegetic audio");
-            a.ColourblindSafeAccents = GUILayout.Toggle(a.ColourblindSafeAccents, " 4. Colourblind-safe warm / danger / spore accents");
+            GUILayout.BeginArea(new Rect(rect.x + 22f, rect.y + 18f, rect.width - 44f, rect.height - 36f));
+            GUILayout.Label("PAUSED", _stTitle);
+            GUILayout.Space(8f);
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label($"5. Motion blur: {a.MotionBlur}", body);
-            if (GUILayout.Button(a.MotionBlur == MotionBlurLevel.Low ? "Set Off" : "Set Low", btn, GUILayout.Width(110f)))
-            {
-                a.MotionBlur = a.MotionBlur == MotionBlurLevel.Low ? MotionBlurLevel.Off : MotionBlurLevel.Low;
-            }
-
-            GUILayout.EndHorizontal();
-
-            a.CameraShake = GUILayout.Toggle(a.CameraShake, " 6. Camera shake");
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Label($"7. Hold-to-press inputs: {a.HoldToPressMode}", body);
-            if (GUILayout.Button(a.HoldToPressMode == HoldInputMode.Hold ? "Switch to Toggle" : "Switch to Hold", btn, GUILayout.Width(140f)))
-            {
-                a.HoldToPressMode = a.HoldToPressMode == HoldInputMode.Hold ? HoldInputMode.Toggle : HoldInputMode.Hold;
-            }
-
-            GUILayout.EndHorizontal();
-
-            a.TimedActionAutoComplete = GUILayout.Toggle(a.TimedActionAutoComplete, " 8. Timed-action auto-complete");
-
-            GUILayout.Label($"9. Text size: {a.TextSizePercent}% (75% - 200%)", body);
-            a.TextSizePercent = Mathf.RoundToInt(GUILayout.HorizontalSlider(a.TextSizePercent, 75f, 200f));
-
-            a.MonoAudio = GUILayout.Toggle(a.MonoAudio, " 10. Mono audio");
-            if (a.ShouldRecommendVisualSoundWithMono)
-            {
-                GUILayout.Label("Recommendation: enable Visual sound indicators alongside Mono audio.", body);
-            }
-
-            GUILayout.Space(12f);
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Resume", btn))
+            if (GUILayout.Button("RESUME", _stBtnPrimary, GUILayout.Height(36f)))
             {
                 _pauseMenuOpen = false;
                 a.WriteToMeta(session.PlayerMeta);
                 session.SaveSystem?.SavePlayerMeta(session.PlayerMeta);
-                if (SimClockHost.Current != null)
-                {
-                    SimClockHost.Current.IsPaused = false;
-                }
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+                SetPaused(false);
             }
 
-            if (GUILayout.Button("New Run (Choose Starting Trait)", btn))
+            if (GUILayout.Button("SAVE GAME [F5]", _stBtn, GUILayout.Height(36f)))
             {
-                _pauseMenuOpen = false;
-                _traitSelectOpen = true;
+                session.SaveNow("Game saved");
             }
 
-            if (GUILayout.Button("Save & Quit", btn))
+            if (GUILayout.Button("SAVE & QUIT", _stBtnDanger, GUILayout.Height(36f)))
             {
                 session.SaveCurrentRunOnQuit();
                 Application.Quit();
             }
 
             GUILayout.EndHorizontal();
+            GUILayout.Space(6f);
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("CONTROLS & GOAL", _stBtn, GUILayout.Height(30f))) _controlsOpen = true;
+            if (GUILayout.Button("NEW RUN", _stBtn, GUILayout.Height(30f))) { _pauseMenuOpen = false; _traitSelectOpen = true; }
+            if (GUILayout.Button("MAIN MENU", _stBtn, GUILayout.Height(30f)))
+            {
+                session.SaveNow("Progress saved");
+                _pauseMenuOpen = false;
+                CloseSubPanels(session);
+                session.MainMenuShown = true;
+                UiInputGate.OnMainMenu = true;
+                SetPaused(true);
+            }
+
+            GUILayout.EndHorizontal();
+            GUILayout.Space(12f);
+
+            GUILayout.Label("DISPLAY & ACCESSIBILITY", _stHeader);
+            _pauseScroll = GUILayout.BeginScrollView(_pauseScroll);
+            _showMinimalHud = GUILayout.Toggle(_showMinimalHud, "  Show compact vital bars & objective HUD", _stToggle);
+            a.VisualSoundIndicators = GUILayout.Toggle(a.VisualSoundIndicators, "  Visual sound directional indicators", _stToggle);
+            a.NumericStatusReadout = GUILayout.Toggle(a.NumericStatusReadout, "  Full numeric status readout mode", _stToggle);
+            a.SubtitlesForDiegeticAudio = GUILayout.Toggle(a.SubtitlesForDiegeticAudio, "  Subtitles for diegetic audio cues", _stToggle);
+            a.ColourblindSafeAccents = GUILayout.Toggle(a.ColourblindSafeAccents, "  Colourblind-safe accents", _stToggle);
+            a.CameraShake = GUILayout.Toggle(a.CameraShake, "  Camera shake", _stToggle);
+            a.TimedActionAutoComplete = GUILayout.Toggle(a.TimedActionAutoComplete, "  Timed-action auto-complete", _stToggle);
+            a.MonoAudio = GUILayout.Toggle(a.MonoAudio, "  Mono audio", _stToggle);
+
+            GUILayout.Space(6f);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"Motion blur: {a.MotionBlur}", _stBody);
+            if (GUILayout.Button(a.MotionBlur == MotionBlurLevel.Low ? "Set Off" : "Set Low", _stBtn, GUILayout.Width(100f), GUILayout.Height(24f)))
+            {
+                a.MotionBlur = a.MotionBlur == MotionBlurLevel.Low ? MotionBlurLevel.Off : MotionBlurLevel.Low;
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"Hold-to-press: {a.HoldToPressMode}", _stBody);
+            if (GUILayout.Button(a.HoldToPressMode == HoldInputMode.Hold ? "Toggle" : "Hold", _stBtn, GUILayout.Width(100f), GUILayout.Height(24f)))
+            {
+                a.HoldToPressMode = a.HoldToPressMode == HoldInputMode.Hold ? HoldInputMode.Toggle : HoldInputMode.Hold;
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Label($"Text size: {a.TextSizePercent}%", _stBody);
+            a.TextSizePercent = Mathf.RoundToInt(GUILayout.HorizontalSlider(a.TextSizePercent, 75f, 200f));
+            GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
 
-        private void DrawFiveTraitSelectorModal(ColdfallGameSession session, GUIStyle header, GUIStyle btn)
+        private void DrawControlsAndGoalModal()
         {
-            var rect = new Rect(Screen.width * 0.5f - 230f, Screen.height * 0.5f - 150f, 460f, 300f);
-            GUI.Box(rect, string.Empty);
-            GUILayout.BeginArea(new Rect(rect.x + 16f, rect.y + 14f, rect.width - 32f, rect.height - 28f));
-            GUILayout.Label("WHO WERE YOU BEFORE NOVEMBER?", header);
-
-            if (GUILayout.Button("Nothing in particular (+10% practice everywhere)", btn))
+            var rect = new Rect(Screen.width * 0.5f - 290f, Screen.height * 0.5f - 220f, 580f, 440f);
+            DrawBorderedPanel(rect, _texPanel, _texAccent);
+            GUILayout.BeginArea(new Rect(rect.x + 22f, rect.y + 18f, rect.width - 44f, rect.height - 36f));
+            GUILayout.Label("HOW TO SURVIVE — CONTROLS & GOAL", _stHeader);
+            GUILayout.Space(6f);
+            GUILayout.Label(
+                "• Goal: Survive Hallow Valley. Autumn decays day by day — power fails around Day 6-8, deep Winter hits on Day 20.\n" +
+                "• Threats: Cold, wetness, starvation, dehydration, and sound-hunting zombies. Avoid bites: only 4 antifungal vials exist in the whole region.\n" +
+                "• Combat: Hold Left-Click to charge the crowbar, release to swing. Right-Click shoves zombies away.",
+                _stBody);
+            GUILayout.Space(10f);
+            GUILayout.Label("KEYBINDINGS", _stHeader);
+            GUILayout.Label(
+                "WASD / Shift / Ctrl  —  Move / Sprint / Crouch\n" +
+                "Mouse                —  Look (locked during play, auto-free in menus)\n" +
+                "Left Click (hold)    —  Charge & release melee swing\n" +
+                "Right Click          —  Shove / interrupt grapple\n" +
+                "E (tap / hold)       —  Interact / Search container / Board window\n" +
+                "Tab or I             —  Inventory & Crafting\n" +
+                "K / M / C            —  Clothing layers / Paper Map / Condition Card\n" +
+                "G                    —  Drop backpack instantly\n" +
+                "F                    —  Emergency shotgun (very loud!)\n" +
+                "F5 / Esc             —  Quick save / Pause menu",
+                _stSmall);
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("BACK", _stBtnPrimary, GUILayout.Height(34f)))
             {
-                _traitSelectOpen = false;
-                session.StartNewRun(StartingTrait.NothingInParticular);
+                _controlsOpen = false;
             }
+            GUILayout.EndArea();
+        }
 
-            if (GUILayout.Button("Carpenter (Carpentry 2)", btn))
-            {
-                _traitSelectOpen = false;
-                session.StartNewRun(StartingTrait.Carpenter);
-            }
+        private void DrawFiveTraitSelectorModal(ColdfallGameSession session)
+        {
+            var rect = new Rect(Screen.width * 0.5f - 250f, Screen.height * 0.5f - 180f, 500f, 360f);
+            DrawBorderedPanel(rect, _texPanel, _texAccent);
+            GUILayout.BeginArea(new Rect(rect.x + 22f, rect.y + 18f, rect.width - 44f, rect.height - 36f));
+            GUILayout.Label("CHOOSE YOUR BACKGROUND", _stHeader);
+            GUILayout.Space(8f);
 
-            if (GUILayout.Button("Nurse (First aid 2)", btn))
-            {
-                _traitSelectOpen = false;
-                session.StartNewRun(StartingTrait.Nurse);
-            }
+            if (GUILayout.Button("Nothing in particular  (+10% practice everywhere)", _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.NothingInParticular);
+            GUILayout.Space(4f);
+            if (GUILayout.Button("Carpenter  (Carpentry Lv 2)", _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.Carpenter);
+            GUILayout.Space(4f);
+            if (GUILayout.Button("Nurse  (First Aid Lv 2)", _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.Nurse);
+            GUILayout.Space(4f);
+            if (GUILayout.Button("Line Cook  (Cooking Lv 2)", _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.LineCook);
+            GUILayout.Space(4f);
+            if (GUILayout.Button("Hunter  (Outdoorsman Lv 2)", _stBtn, GUILayout.Height(38f))) StartTrait(session, StartingTrait.Hunter);
+            GUILayout.Space(10f);
+            if (GUILayout.Button("CANCEL", _stBtnDanger, GUILayout.Height(30f))) _traitSelectOpen = false;
 
-            if (GUILayout.Button("Line cook (Cooking 2)", btn))
-            {
-                _traitSelectOpen = false;
-                session.StartNewRun(StartingTrait.LineCook);
-            }
+            GUILayout.EndArea();
+        }
 
-            if (GUILayout.Button("Hunter (Outdoorsman 2)", btn))
+        private void StartTrait(ColdfallGameSession session, StartingTrait trait)
+        {
+            _traitSelectOpen = false;
+            _pauseMenuOpen = false;
+            CloseSubPanels(session);
+            session.StartNewRun(trait);
+        }
+
+        private void DrawUnmissableBiteNotification()
+        {
+            var rect = new Rect(Screen.width * 0.5f - 250f, 80f, 500f, 165f);
+            DrawBorderedPanel(rect, _texPanel, _texDanger);
+            GUILayout.BeginArea(new Rect(rect.x + 18f, rect.y + 14f, rect.width - 36f, rect.height - 28f));
+            GUILayout.Label("THE SKIN IS BROKEN — YOU HAVE BEEN BITTEN", _stHeader);
+            GUILayout.Space(6f);
+            GUILayout.Label(
+                "Systemic fungal infection is certain. First injectable antifungal dose must be taken within 24 hours, followed by two doses 24 h apart while resting indoors.",
+                _stBody);
+            GUILayout.Space(10f);
+            if (GUILayout.Button("ACKNOWLEDGE", _stBtnDanger, GUILayout.Height(32f)))
             {
-                _traitSelectOpen = false;
-                session.StartNewRun(StartingTrait.Hunter);
+                _biteModalDismissed = true;
+                _player.Bite.AcknowledgeBiteNotification();
             }
 
             GUILayout.EndArea();
         }
 
-        private void DrawForensicRunSummaryModal(
-            ColdfallGameSession session,
-            GUIStyle header,
-            GUIStyle body,
-            GUIStyle btn)
+        private void DrawVisualSoundDirectionalRing(IReadOnlyList<VisualSoundIndicatorPulse> pulses, Color warmColor, Color dangerColor)
         {
-            var rect = new Rect(Screen.width * 0.5f - 250f, Screen.height * 0.5f - 170f, 500f, 340f);
-            GUI.Box(rect, string.Empty);
-            GUILayout.BeginArea(new Rect(rect.x + 18f, rect.y + 16f, rect.width - 36f, rect.height - 32f));
-            GUILayout.Label("YOU ARE DEAD — SAVE DELETED", header);
+            if (pulses == null || pulses.Count == 0) return;
+            var cx = Screen.width * 0.5f;
+            var cy = Screen.height * 0.5f;
+            var radius = Mathf.Min(Screen.width, Screen.height) * 0.24f;
+            for (var i = 0; i < pulses.Count; i++)
+            {
+                var p = pulses[i];
+                var rad = p.AzimuthDegrees * Mathf.Deg2Rad;
+                var px = cx + Mathf.Sin(rad) * radius;
+                var py = cy - Mathf.Cos(rad) * radius;
+                var sz = Mathf.Lerp(12f, 24f, p.Intensity01);
+                var prev = GUI.color;
+                GUI.color = p.IsThreat ? dangerColor : warmColor;
+                var tag = p.ElevationBand == VerticalElevationBand.Above ? "^" : p.ElevationBand == VerticalElevationBand.Below ? "v" : "•";
+                GUI.Box(new Rect(px - sz * 0.5f, py - sz * 0.5f, sz, sz), tag, _stCenter);
+                GUI.color = prev;
+            }
+        }
+
+        private void DrawForensicRunSummaryModal(ColdfallGameSession session)
+        {
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _texOverlayDim);
+            var rect = new Rect(Screen.width * 0.5f - 260f, Screen.height * 0.5f - 180f, 520f, 360f);
+            DrawBorderedPanel(rect, _texPanel, _texDanger);
+            GUILayout.BeginArea(new Rect(rect.x + 22f, rect.y + 18f, rect.width - 44f, rect.height - 36f));
+            GUILayout.Label("YOU ARE DEAD — SAVE DELETED", _stTitle);
+            GUILayout.Space(8f);
             if (session.LastDeathSummary != null)
             {
-                GUILayout.Label(session.LastDeathSummary.FormatForensicSummary(), body);
+                GUILayout.Label(session.LastDeathSummary.FormatForensicSummary(), _stBody);
             }
 
-            GUILayout.Space(12f);
-            if (GUILayout.Button("Start Second Run Immediately", btn, GUILayout.Height(36f)))
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("START NEW RUN", _stBtnPrimary, GUILayout.Height(38f)))
             {
                 _traitSelectOpen = true;
                 session.StartNewRun(session.Proficiencies.Trait);
             }
 
             GUILayout.EndArea();
+        }
+
+        private void DrawBorderedPanel(Rect r, Texture2D fill, Texture2D border)
+        {
+            GUI.DrawTexture(r, border);
+            GUI.DrawTexture(new Rect(r.x + 1f, r.y + 1f, r.width - 2f, r.height - 2f), fill);
+        }
+
+        private void BuildThemeTextures()
+        {
+            _texBgDark = MakeTex(new Color(0.075f, 0.090f, 0.112f, 0.84f));
+            _texPanel = MakeTex(new Color(0.095f, 0.114f, 0.142f, 0.94f));
+            _texCard = MakeTex(new Color(0.135f, 0.160f, 0.196f, 0.92f));
+            _texBorder = MakeTex(new Color(0.28f, 0.34f, 0.41f, 0.90f));
+            _texBtn = MakeTex(new Color(0.16f, 0.19f, 0.235f, 0.96f));
+            _texBtnHover = MakeTex(new Color(0.24f, 0.29f, 0.36f, 1.0f));
+            _texAccent = MakeTex(new Color(0.878f, 0.541f, 0.180f, 0.95f));
+            _texAccentHover = MakeTex(new Color(0.95f, 0.63f, 0.26f, 1.0f));
+            _texDanger = MakeTex(new Color(0.56f, 0.20f, 0.17f, 0.95f));
+            _texDangerHover = MakeTex(new Color(0.72f, 0.25f, 0.21f, 1.0f));
+            _texWhite = MakeTex(Color.white);
+            _texOverlayDim = MakeTex(new Color(0.05f, 0.06f, 0.08f, 0.62f));
+        }
+
+        private void EnsureStyles(float fontScale)
+        {
+            if (_stTitle != null && Mathf.Approximately(_lastFontScale, fontScale))
+            {
+                return;
+            }
+
+            _lastFontScale = fontScale;
+            var light = new Color(0.88f, 0.90f, 0.92f, 1f);
+            var muted = new Color(0.68f, 0.72f, 0.76f, 1f);
+            var amber = new Color(0.90f, 0.58f, 0.24f, 1f);
+            var darkText = new Color(0.08f, 0.09f, 0.11f, 1f);
+
+            _stTitle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(42f * fontScale), fontStyle = FontStyle.Bold, normal = { textColor = light } };
+            _stSubtitle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(13f * fontScale), fontStyle = FontStyle.Bold, normal = { textColor = amber } };
+            _stHeader = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(14f * fontScale), fontStyle = FontStyle.Bold, normal = { textColor = amber } };
+            _stBody = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(13f * fontScale), wordWrap = true, normal = { textColor = light } };
+            _stSmall = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(11f * fontScale), wordWrap = true, normal = { textColor = muted } };
+            _stCenter = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(12f * fontScale), alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, normal = { textColor = light } };
+
+            _stCard = new GUIStyle(GUI.skin.box) { normal = { background = _texCard }, padding = new RectOffset(8, 8, 5, 5), margin = new RectOffset(0, 0, 2, 2) };
+
+            _stBtn = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = Mathf.RoundToInt(12f * fontScale),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                padding = new RectOffset(8, 8, 4, 4),
+                normal = { background = _texBtn, textColor = light },
+                hover = { background = _texBtnHover, textColor = Color.white },
+                active = { background = _texAccent, textColor = darkText },
+            };
+
+            _stBtnPrimary = new GUIStyle(_stBtn)
+            {
+                normal = { background = _texAccent, textColor = darkText },
+                hover = { background = _texAccentHover, textColor = darkText },
+                active = { background = _texWhite, textColor = darkText },
+            };
+
+            _stBtnDanger = new GUIStyle(_stBtn)
+            {
+                normal = { background = _texDanger, textColor = light },
+                hover = { background = _texDangerHover, textColor = Color.white },
+            };
+
+            _stToggle = new GUIStyle(GUI.skin.toggle)
+            {
+                fontSize = Mathf.RoundToInt(13f * fontScale),
+                normal = { textColor = light },
+                onNormal = { textColor = amber },
+                hover = { textColor = Color.white },
+                onHover = { textColor = amber },
+            };
+        }
+
+        private static Texture2D MakeTex(Color c)
+        {
+            var t = new Texture2D(1, 1, TextureFormat.RGBA32, mipChain: false) { hideFlags = HideFlags.DontSave };
+            t.SetPixel(0, 0, c);
+            t.Apply();
+            return t;
+        }
+
+        private static void DestroyTex(ref Texture2D t)
+        {
+            if (t != null)
+            {
+                Destroy(t);
+                t = null;
+            }
         }
     }
 }

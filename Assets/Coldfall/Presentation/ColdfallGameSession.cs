@@ -50,6 +50,10 @@ namespace Coldfall.Presentation
 
         public bool IsCharacterDead { get; private set; }
         public RunSummaryRecord LastDeathSummary { get; private set; }
+        public bool HasSavedRun { get; private set; }
+        public string SaveToastMessage { get; private set; } = string.Empty;
+        public float SaveToastTimer { get; private set; }
+        public bool MainMenuShown { get; set; } = true;
 
         // Forensic run-summary telemetry (docs/02, 2.7):
         public float DistanceTravelledMetres { get; private set; }
@@ -77,10 +81,15 @@ namespace Coldfall.Presentation
         {
             _player = FindFirstObjectByType<SurvivalCharacter>();
             SubscribeClock(SimClockHost.Current);
+            HasSavedRun = SaveSystem != null && SaveSystem.HasActiveRunSave();
 
-            if (!TryResumeExistingSave())
+            // Initialize default state behind the Main Menu without overwriting any saved run.
+            InitializeFreshRunState(StartingTrait.NothingInParticular);
+            MainMenuShown = true;
+            UiInputGate.OnMainMenu = true;
+            if (SimClockHost.Current != null)
             {
-                StartNewRun(StartingTrait.NothingInParticular);
+                SimClockHost.Current.IsPaused = true;
             }
         }
 
@@ -104,7 +113,7 @@ namespace Coldfall.Presentation
 
         private void OnApplicationQuit()
         {
-            if (!IsCharacterDead && SaveSystem != null)
+            if (!MainMenuShown && !IsCharacterDead && SaveSystem != null)
             {
                 SaveCurrentRunOnQuit();
             }
@@ -112,9 +121,23 @@ namespace Coldfall.Presentation
 
         private void Update()
         {
+            if (SaveToastTimer > 0f)
+            {
+                SaveToastTimer -= Time.unscaledDeltaTime;
+                if (SaveToastTimer <= 0f)
+                {
+                    SaveToastMessage = string.Empty;
+                }
+            }
+
             if (_clock == null && SimClockHost.Current != null)
             {
                 SubscribeClock(SimClockHost.Current);
+            }
+
+            if (MainMenuShown)
+            {
+                return;
             }
 
             if (_player == null)
@@ -156,6 +179,65 @@ namespace Coldfall.Presentation
         /// start kit in 6 degC autumn drizzle (docs/02-core-loop.md, 2.5-2.6).
         /// </summary>
         public void StartNewRun(StartingTrait chosenTrait)
+        {
+            InitializeFreshRunState(chosenTrait);
+            MainMenuShown = false;
+            UiInputGate.OnMainMenu = false;
+            UiInputGate.GameplayBlocked = false;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            if (SimClockHost.Current != null)
+            {
+                SimClockHost.Current.IsPaused = false;
+            }
+
+            SaveNow("New run started — autosaved");
+        }
+
+        public bool ContinueSavedRun()
+        {
+            if (!TryResumeExistingSave())
+            {
+                HasSavedRun = false;
+                return false;
+            }
+
+            MainMenuShown = false;
+            UiInputGate.OnMainMenu = false;
+            UiInputGate.GameplayBlocked = false;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            if (SimClockHost.Current != null)
+            {
+                SimClockHost.Current.IsPaused = false;
+            }
+
+            ShowToast("Run resumed");
+            return true;
+        }
+
+        public bool SaveNow(string toast = "Game saved")
+        {
+            if (SaveSystem == null || IsCharacterDead)
+            {
+                return false;
+            }
+
+            Accessibility.WriteToMeta(PlayerMeta);
+            BuildSaveBlocks(out var worldBlock, out var charBlock);
+            SaveSystem.SaveOnQuit(worldBlock, charBlock, PlayerMeta);
+            HasSavedRun = true;
+            ShowToast(toast);
+            return true;
+        }
+
+        public void ShowToast(string message, float seconds = 2.6f)
+        {
+            SaveToastMessage = message;
+            SaveToastTimer = seconds;
+        }
+
+        private void InitializeFreshRunState(StartingTrait chosenTrait)
         {
             IsCharacterDead = false;
             LastDeathSummary = null;
