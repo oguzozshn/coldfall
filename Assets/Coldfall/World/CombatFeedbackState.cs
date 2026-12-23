@@ -28,6 +28,14 @@ namespace Coldfall.World
 
         public static bool IsCharging { get; set; }
         public static float Charge01 { get; set; }
+        public static float LastPlayerDamageTime { get; private set; } = -10f;
+        public static float LastPlayerDamageAmount { get; private set; }
+
+        public static void ReportPlayerDamaged(float amount)
+        {
+            LastPlayerDamageTime = Time.unscaledTime;
+            LastPlayerDamageAmount = amount;
+        }
 
         public static void ReportHit(ZombieHitZone zone, float damage, float hp01, bool killed)
         {
@@ -71,6 +79,8 @@ namespace Coldfall.World
             LastLabel = string.Empty;
             IsCharging = false;
             Charge01 = 0f;
+            LastPlayerDamageTime = -10f;
+            LastPlayerDamageAmount = 0f;
         }
     }
 }

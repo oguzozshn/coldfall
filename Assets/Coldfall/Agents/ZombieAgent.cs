@@ -162,7 +162,7 @@ namespace Coldfall.Agents
             if (Brain.TriggeredAttackThisStep)
             {
                 if (GrappleWorldRegistry.TryGrabWithinRange(
-                        pos, ZombieBrain.AttackRangeMetres + 0.25f, Brain.Freezing, Brain.IsProne, out var shovedOff)
+                        pos, ZombieBrain.AttackRangeMetres + 0.55f, Brain.Freezing, Brain.IsProne, out var shovedOff)
                     && shovedOff)
                 {
                     Brain.ApplyShove();

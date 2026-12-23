@@ -361,6 +361,7 @@ namespace Coldfall.Presentation
 
             if (!UiInputGate.GameplayBlocked)
             {
+                DrawPlayerDamageFlash();
                 DrawCrosshair(warmColor);
                 DrawCombatFeedbackAndChargeBar(warmColor, dangerColor);
                 DrawContextualPromptAndWorldActionRing();
@@ -472,6 +473,44 @@ namespace Coldfall.Presentation
                     "WASD Hareket · Fare Bakış · Sol Tık Vur · Sağ Tık İt · 1-4 Silah · E Etkileşim · Tab Envanter · F5 Kaydet · Esc Menü",
                     "WASD Move · Mouse Look · LMB Charge Attack · RMB Shove · 1-4 Weapon · E Interact · Tab Inventory · F5 Save · Esc Pause"),
                 _stSmall);
+        }
+
+        private void DrawPlayerDamageFlash()
+        {
+            const float flashDuration = 0.55f;
+            var age = Time.unscaledTime - CombatFeedbackState.LastPlayerDamageTime;
+            if (age < 0f || age >= flashDuration)
+            {
+                return;
+            }
+
+            var t = 1f - (age / flashDuration);
+            var intensity = Mathf.Clamp01(t * t);
+            var w = (float)Screen.width;
+            var h = (float)Screen.height;
+            var border = Mathf.Lerp(26f, 64f, intensity);
+            var prev = GUI.color;
+
+            // Soft full-screen crimson wash
+            GUI.color = new Color(0.72f, 0.06f, 0.06f, 0.28f * intensity);
+            GUI.DrawTexture(new Rect(0f, 0f, w, h), _texWhite);
+
+            // Stronger crimson edge vignette bands
+            GUI.color = new Color(0.82f, 0.05f, 0.05f, 0.62f * intensity);
+            GUI.DrawTexture(new Rect(0f, 0f, w, border), _texWhite);
+            GUI.DrawTexture(new Rect(0f, h - border, w, border), _texWhite);
+            GUI.DrawTexture(new Rect(0f, border, border, Mathf.Max(0f, h - border * 2f)), _texWhite);
+            GUI.DrawTexture(new Rect(w - border, border, border, Mathf.Max(0f, h - border * 2f)), _texWhite);
+
+            // Brief numeric blood-loss cue above the crosshair
+            if (CombatFeedbackState.LastPlayerDamageAmount > 0.1f && age < 0.7f)
+            {
+                GUI.color = new Color(1f, 0.34f, 0.30f, Mathf.Clamp01(t * 1.4f));
+                var amt = Mathf.RoundToInt(CombatFeedbackState.LastPlayerDamageAmount);
+                GUI.Label(new Rect(w * 0.5f - 80f, h * 0.5f - 64f, 160f, 22f), $"-{amt} {ColdfallLocale.T("KAN", "BLOOD")}", _stCenter);
+            }
+
+            GUI.color = prev;
         }
 
         private void DrawCrosshair(Color warmColor)

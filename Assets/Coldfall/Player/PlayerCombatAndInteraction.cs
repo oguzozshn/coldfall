@@ -30,6 +30,10 @@ namespace Coldfall.Player
         private ThermalPortalComponent _hoveredPortal;
         private AntifungalVialPickup _hoveredVial;
         private GUIStyle _promptStyle;
+        private float _shotgunCooldown;
+        private float _muzzleFlashTimer;
+        private float _pumpRackTimer;
+        private Light _muzzleLight;
 
         /// <summary>Active grapple encounter state.</summary>
         public GrappleEncounter Grapple { get; } = new GrappleEncounter();
@@ -71,8 +75,24 @@ namespace Coldfall.Player
         public bool TryReceiveGrab(ZombieFreezing freezing, bool isProneCrawler, out bool shovedOff)
         {
             shovedOff = false;
+            if (UiInputGate.OnMainMenu || _character == null || _character.Body.HasBledOut)
+            {
+                return false;
+            }
+
             var part = isProneCrawler ? BodyPart.LeftLeg : BodyPart.LeftArm;
             Grapple.Begin(freezing, part);
+
+            // Immediate physical swipe/grab damage so zombie attacks unmistakably hurt!
+            var dmg = isProneCrawler ? 9f : 13f;
+            _character.Body.ApplyImpactBloodLoss(dmg);
+            if (_random.NextFloat(0f, 1f) < 0.35f)
+            {
+                _character.Body.Inflict(WoundType.Scratch, part);
+            }
+
+            CombatFeedbackState.ReportPlayerDamaged(dmg);
+            PlayOneShotProcedural("ZombieHitPlayer", 0.20f, 115f, 48f, noiseMix: 0.65f, gain: 0.90f);
 
             // Firm close-range view kick so the grab reads clearly without twisting the screen.
             _controller.AddViewPunch(4.2f, -4.8f);
@@ -81,6 +101,21 @@ namespace Coldfall.Player
 
         private void Update()
         {
+            if (_shotgunCooldown > 0f) _shotgunCooldown -= Time.deltaTime;
+            if (_muzzleFlashTimer > 0f)
+            {
+                _muzzleFlashTimer -= Time.deltaTime;
+                if (_muzzleFlashTimer <= 0f && _muzzleLight != null) _muzzleLight.enabled = false;
+            }
+            if (_pumpRackTimer > 0f)
+            {
+                _pumpRackTimer -= Time.deltaTime;
+                if (_pumpRackTimer <= 0f)
+                {
+                    PlayOneShotProcedural("ShotgunRack", 0.16f, 640f, 380f, noiseMix: 0.55f, gain: 0.55f);
+                }
+            }
+
             if (UiInputGate.GameplayBlocked)
             {
                 _promptLine = string.Empty;
@@ -97,7 +132,7 @@ namespace Coldfall.Player
             UpdateContextualInteraction();
 
             // Key F: emergency shotgun blast (loud 320 m noise event that reshapes district populations).
-            if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame && shotgunShellsRemaining > 0)
+            if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame && shotgunShellsRemaining > 0 && _shotgunCooldown <= 0f)
             {
                 FireEmergencyShotgun();
             }
@@ -222,7 +257,7 @@ namespace Coldfall.Player
         /// <summary>Public entry point for Left-Click firing when the shotgun is held in slot 4.</summary>
         public void TryFireShotgunFromClick()
         {
-            if (shotgunShellsRemaining > 0 && !Grapple.IsActive && !UiInputGate.GameplayBlocked)
+            if (shotgunShellsRemaining > 0 && _shotgunCooldown <= 0f && !Grapple.IsActive && !UiInputGate.GameplayBlocked)
             {
                 FireEmergencyShotgun();
             }
@@ -231,9 +266,12 @@ namespace Coldfall.Player
         private void FireEmergencyShotgun()
         {
             shotgunShellsRemaining--;
+            _shotgunCooldown = 0.78f;
+            _pumpRackTimer = 0.34f;
             NoiseWorld.Current?.Emit(transform.position, NoiseRadius.Shotgun, NoiseType.Gunshot);
             _controller.AddViewPunch(-6.5f, 2.2f);
             PlayShotgunBlastAudio();
+            TriggerMuzzleFlashAndSmoke();
 
             if (viewTransform == null)
             {
@@ -242,29 +280,99 @@ namespace Coldfall.Player
 
             // Docs/04, 4.8: a shivering, exhausted or arm-injured character cannot shoot straight.
             var steadiness = _character.Body.AimSteadiness * _character.Bite.AimSteadinessMultiplier;
-            if (_character.Core.LastBalance.Shivering > 0f)
-            {
-                steadiness *= 0.45f;
-            }
+            if (_character.Core.LastBalance.Shivering > 0f) steadiness *= 0.45f;
+            if (_character.Stamina.IsGasping) steadiness *= 0.60f;
 
-            if (_character.Stamina.IsGasping)
-            {
-                steadiness *= 0.60f;
-            }
+            // True 7-pellet buckshot spread cone instead of a single rifle raycast!
+            var coneDegrees = Mathf.Lerp(10.5f, 4.2f, Mathf.Clamp01(steadiness));
+            const int pellets = 7;
+            var perPelletCharge = (shotgunDamage / pellets) / 22f;
+            var hits = 0;
 
-            var maxSpreadDegrees = Mathf.Lerp(9.5f, 0.6f, Mathf.Clamp01(steadiness));
-            var yawJitter = (UnityEngine.Random.value - 0.5f) * 2f * maxSpreadDegrees;
-            var pitchJitter = (UnityEngine.Random.value - 0.5f) * 2f * maxSpreadDegrees;
-            var shotDir = Quaternion.Euler(pitchJitter, yawJitter, 0f) * viewTransform.forward;
-
-            if (Physics.Raycast(viewTransform.position, shotDir, out var hit, shotgunEffectiveRange, ~0, QueryTriggerInteraction.Ignore))
+            for (var p = 0; p < pellets; p++)
             {
-                var target = hit.collider.GetComponentInParent<MeleeTarget>();
-                if (target != null)
+                var yawJitter = (UnityEngine.Random.value - 0.5f) * 2f * coneDegrees;
+                var pitchJitter = (UnityEngine.Random.value - 0.5f) * 2f * coneDegrees;
+                var shotDir = Quaternion.Euler(pitchJitter, yawJitter, 0f) * viewTransform.forward;
+
+                if (Physics.Raycast(viewTransform.position, shotDir, out var hit, shotgunEffectiveRange, ~0, QueryTriggerInteraction.Ignore))
                 {
-                    target.ReceiveHit(shotgunDamage / 36f, hit.point);
+                    var target = hit.collider.GetComponentInParent<MeleeTarget>();
+                    if (target != null)
+                    {
+                        hits++;
+                        target.ReceiveHit(perPelletCharge, hit.point);
+                    }
                 }
             }
+
+            if (hits == 0)
+            {
+                CombatFeedbackState.ReportWallClip();
+            }
+        }
+
+        private void TriggerMuzzleFlashAndSmoke()
+        {
+            if (viewTransform == null) return;
+
+            if (_muzzleLight == null)
+            {
+                var lg = new GameObject("ShotgunMuzzleFlash");
+                lg.transform.SetParent(viewTransform, false);
+                lg.transform.localPosition = new Vector3(0.18f, -0.10f, 0.72f);
+                _muzzleLight = lg.AddComponent<Light>();
+                _muzzleLight.type = LightType.Point;
+                _muzzleLight.color = new Color(1.0f, 0.74f, 0.35f, 1f);
+                _muzzleLight.range = 10f;
+                _muzzleLight.intensity = 5.5f;
+            }
+
+            _muzzleLight.enabled = true;
+            _muzzleFlashTimer = 0.085f;
+
+            var shader = Shader.Find("Coldfall/SoftMistParticle");
+            if (shader == null) return;
+            var sg = new GameObject("ShotgunSmokeFX");
+            sg.transform.position = viewTransform.position + viewTransform.forward * 0.85f + viewTransform.right * 0.16f - viewTransform.up * 0.10f;
+            var ps = sg.AddComponent<ParticleSystem>();
+            var m = ps.main;
+            m.loop = false; m.playOnAwake = false;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 2.2f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.48f);
+            m.startColor = new Color(0.84f, 0.85f, 0.86f, 0.55f);
+            var em = ps.emission; em.enabled = false;
+            var r = sg.GetComponent<ParticleSystemRenderer>();
+            var mat = new Material(shader) { hideFlags = HideFlags.DontSave };
+            mat.SetColor("_BaseColor", new Color(0.82f, 0.83f, 0.84f, 0.50f));
+            r.sharedMaterial = mat;
+            ps.Emit(12);
+            Destroy(sg, 1.1f);
+            Destroy(mat, 1.15f);
+        }
+
+        private void PlayOneShotProcedural(string name, float duration, float startHz, float endHz, float noiseMix, float gain)
+        {
+            var src = GetComponent<AudioSource>() ?? gameObject.AddComponent<AudioSource>();
+            src.spatialBlend = 0f;
+            const int sr = 22050;
+            var count = Mathf.Max(64, (int)(sr * duration));
+            var data = new float[count];
+            var phase = 0f;
+            var rng = new System.Random(name.GetHashCode());
+            for (var i = 0; i < count; i++)
+            {
+                var u = i / (float)count;
+                var env = Mathf.Pow(1f - u, 1.9f);
+                var hz = Mathf.Lerp(startHz, endHz, u);
+                phase += hz / sr * Mathf.PI * 2f;
+                data[i] = Mathf.Clamp((Mathf.Sin(phase) * (1f - noiseMix) + (float)(rng.NextDouble() * 2.0 - 1.0) * noiseMix) * env * gain, -1f, 1f);
+            }
+            var clip = AudioClip.Create(name, count, 1, sr, stream: false);
+            clip.SetData(data, 0);
+            src.PlayOneShot(clip, gain);
+            Destroy(clip, duration + 0.5f);
         }
 
         private void PlayShotgunBlastAudio()
@@ -292,6 +400,7 @@ namespace Coldfall.Player
             var clip = AudioClip.Create("ShotgunBlast", count, 1, sr, stream: false);
             clip.SetData(data, 0);
             src.PlayOneShot(clip, 0.95f);
+            Destroy(clip, 1.0f);
         }
 
         private void OnGUI()

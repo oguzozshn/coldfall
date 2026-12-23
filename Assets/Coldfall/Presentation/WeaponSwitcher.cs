@@ -130,12 +130,21 @@ namespace Coldfall.Presentation
                 melee.SuppressSwing = index == 3;
                 if (activeTransform != null)
                 {
-                    melee.SetActiveWeapon(activeTransform, index switch
+                    if (index == 3)
                     {
-                        1 => 1.25f, // Hatchet
-                        2 => 0.75f, // Kitchen knife (fast)
-                        _ => 1.00f, // Crowbar
-                    });
+                        // Levelled forward-aiming FPS shotgun pose (distinct from angled melee tools!).
+                        activeTransform.localPosition = new Vector3(0.20f, -0.19f, 0.36f);
+                        activeTransform.localRotation = Quaternion.Euler(1.5f, -3.5f, 0f);
+                    }
+                    else
+                    {
+                        melee.SetActiveWeapon(activeTransform, index switch
+                        {
+                            1 => 1.25f, // Hatchet
+                            2 => 0.75f, // Kitchen knife (fast)
+                            _ => 1.00f, // Crowbar
+                        });
+                    }
                 }
             }
 

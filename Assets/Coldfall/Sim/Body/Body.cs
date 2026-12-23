@@ -151,6 +151,17 @@ namespace Coldfall.Sim
             return wound;
         }
 
+        /// <summary>Applies immediate blunt or swipe blood loss from a direct enemy hit.</summary>
+        public void ApplyImpactBloodLoss(float amount)
+        {
+            if (amount <= 0f)
+            {
+                return;
+            }
+
+            Blood = Clamp(Blood - amount, BleedOutBlood, MaxBlood);
+        }
+
         /// <summary>Permanent frostbite damage on a part, 0 to 1.</summary>
         public float FrostbiteOn(BodyPart part) =>
             _frostbite.TryGetValue(part, out var value) ? value : 0f;
