@@ -37,7 +37,7 @@ namespace Coldfall.Presentation
                 0 => session.Inventory.CountById("crowbar") > 0 || true, // starter fallback
                 1 => session.Inventory.CountById("hatchet") > 0 || session.Inventory.CountById("fire_axe") > 0,
                 2 => session.Inventory.CountById("kitchen_knife") > 0,
-                3 => session.Inventory.CountById("shotgun") > 0 || ShotgunShells > 0,
+                3 => session.Inventory.CountById("pump_shotgun") > 0,
                 _ => false,
             };
         }
@@ -47,13 +47,30 @@ namespace Coldfall.Presentation
             slotModels = models ?? new Transform[4];
             melee = meleeSwing;
             combat = combatComp;
+            BindAmmo();
             ApplySlot(0, playSound: false);
+        }
+
+        private void BindAmmo()
+        {
+            if (combat == null)
+            {
+                return;
+            }
+
+            combat.BindInventoryAmmo(
+                () => ColdfallGameSession.Current != null && ColdfallGameSession.Current.Inventory != null
+                    ? ColdfallGameSession.Current.Inventory.CountById("shotgun_shells")
+                    : 0,
+                () => ColdfallGameSession.Current != null && ColdfallGameSession.Current.Inventory != null
+                    && ColdfallGameSession.Current.Inventory.ConsumeById("shotgun_shells", 1));
         }
 
         private void Awake()
         {
             melee ??= GetComponent<MeleeSwing>();
             combat ??= GetComponent<PlayerCombatAndInteraction>();
+            BindAmmo();
             _audio = GetComponent<AudioSource>();
             _swapClip = BuildSwapClip();
             ApplySlot(_activeSlot, playSound: false);
@@ -132,9 +149,9 @@ namespace Coldfall.Presentation
                 {
                     if (index == 3)
                     {
-                        // Levelled forward-aiming FPS shotgun pose (distinct from angled melee tools!).
-                        activeTransform.localPosition = new Vector3(0.20f, -0.19f, 0.36f);
-                        activeTransform.localRotation = Quaternion.Euler(1.5f, -3.5f, 0f);
+                        // Levelled forward-aiming FPS shotgun pose (Quaternius Shotgun_1 barrel points along -Z after FitLongestAxisToZ).
+                        activeTransform.localPosition = new Vector3(0.22f, -0.20f, 0.42f);
+                        activeTransform.localRotation = Quaternion.Euler(1.5f, 176.5f, 0f);
                     }
                     else
                     {

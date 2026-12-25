@@ -72,6 +72,11 @@ namespace Coldfall.Player
 
         private void OnGUI()
         {
+            if (Coldfall.World.UiInputGate.GameplayBlocked)
+            {
+                return;
+            }
+
             if (_character != null && _character.Bite.HasUnacknowledgedBiteNotification)
             {
                 BuildStyles();

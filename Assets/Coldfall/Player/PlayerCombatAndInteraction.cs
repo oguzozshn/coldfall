@@ -34,12 +34,21 @@ namespace Coldfall.Player
         private float _muzzleFlashTimer;
         private float _pumpRackTimer;
         private Light _muzzleLight;
+        private System.Func<int> _ammoCountProvider;
+        private System.Func<bool> _consumeShellCallback;
 
         /// <summary>Active grapple encounter state.</summary>
         public GrappleEncounter Grapple { get; } = new GrappleEncounter();
 
-        /// <summary>Remaining emergency shotgun shells.</summary>
-        public int ShotgunShellsRemaining => shotgunShellsRemaining;
+        /// <summary>Remaining shotgun shells (reads from Inventory when bound by <c>WeaponSwitcher</c>).</summary>
+        public int ShotgunShellsRemaining => _ammoCountProvider != null ? _ammoCountProvider() : shotgunShellsRemaining;
+
+        /// <summary>Binds shotgun ammo directly to the player's inventory so no hidden ammo exists.</summary>
+        public void BindInventoryAmmo(System.Func<int> getCount, System.Func<bool> consumeOne)
+        {
+            _ammoCountProvider = getCount;
+            _consumeShellCallback = consumeOne;
+        }
 
         /// <inheritdoc />
         public Vector3 Position => transform.position;
@@ -130,12 +139,6 @@ namespace Coldfall.Player
             }
 
             UpdateContextualInteraction();
-
-            // Key F: emergency shotgun blast (loud 320 m noise event that reshapes district populations).
-            if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame && shotgunShellsRemaining > 0 && _shotgunCooldown <= 0f)
-            {
-                FireEmergencyShotgun();
-            }
         }
 
         private void StepActiveGrapple(float dt)
@@ -257,7 +260,7 @@ namespace Coldfall.Player
         /// <summary>Public entry point for Left-Click firing when the shotgun is held in slot 4.</summary>
         public void TryFireShotgunFromClick()
         {
-            if (shotgunShellsRemaining > 0 && _shotgunCooldown <= 0f && !Grapple.IsActive && !UiInputGate.GameplayBlocked)
+            if (ShotgunShellsRemaining > 0 && _shotgunCooldown <= 0f && !Grapple.IsActive && !UiInputGate.GameplayBlocked)
             {
                 FireEmergencyShotgun();
             }
@@ -265,7 +268,18 @@ namespace Coldfall.Player
 
         private void FireEmergencyShotgun()
         {
-            shotgunShellsRemaining--;
+            if (_consumeShellCallback != null)
+            {
+                if (!_consumeShellCallback())
+                {
+                    return;
+                }
+            }
+            else
+            {
+                shotgunShellsRemaining--;
+            }
+
             _shotgunCooldown = 0.78f;
             _pumpRackTimer = 0.34f;
             NoiseWorld.Current?.Emit(transform.position, NoiseRadius.Shotgun, NoiseType.Gunshot);
@@ -308,7 +322,7 @@ namespace Coldfall.Player
 
             if (hits == 0)
             {
-                CombatFeedbackState.ReportWallClip();
+                CombatFeedbackState.ReportShotMiss();
             }
         }
 
@@ -418,7 +432,7 @@ namespace Coldfall.Player
                 normal = { textColor = new Color(0.88f, 0.86f, 0.81f, 0.92f) },
             };
 
-            var rect = new Rect((Screen.width - 480f) * 0.5f, Screen.height - 76f, 480f, 28f);
+            var rect = new Rect((Screen.width - 480f) * 0.5f, Screen.height - 130f, 480f, 28f);
             GUI.Label(rect, _promptLine, _promptStyle);
         }
     }

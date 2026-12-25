@@ -298,6 +298,11 @@ namespace Coldfall.Agents
                 }
             }
 
+            if (outcome.Killed)
+            {
+                CombatFeedbackState.ReportZombieKilled();
+            }
+
             if (outcome.Killed && _controller != null)
             {
                 _controller.enabled = false;

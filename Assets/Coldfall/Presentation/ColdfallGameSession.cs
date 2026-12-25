@@ -101,11 +101,13 @@ namespace Coldfall.Presentation
         private void OnEnable()
         {
             SubscribeClock(SimClockHost.Current);
+            CombatFeedbackState.OnZombieKilled += RegisterZombieKill;
         }
 
         private void OnDisable()
         {
             UnsubscribeClock();
+            CombatFeedbackState.OnZombieKilled -= RegisterZombieKill;
         }
 
         private void OnDestroy()
@@ -202,7 +204,7 @@ namespace Coldfall.Presentation
                 SimClockHost.Current.IsPaused = false;
             }
 
-            SaveNow("New run started — autosaved");
+            SaveNow(ColdfallLocale.T("Yeni oyun başladı — kaydedildi", "New run started — autosaved"));
         }
 
         public bool ContinueSavedRun()
@@ -223,7 +225,7 @@ namespace Coldfall.Presentation
                 SimClockHost.Current.IsPaused = false;
             }
 
-            ShowToast("Run resumed");
+            ShowToast(ColdfallLocale.T("Kayıt yüklendi", "Run resumed"));
             return true;
         }
 
@@ -305,7 +307,7 @@ namespace Coldfall.Presentation
             Inventory.SetQuickBarSlot(1, lighter);
 
             _clock?.Reset();
-            SyncInventoryGarmentsToPlayer();
+            SyncInventoryGarmentsToPlayer(pullWetnessFromPlayer: false);
 
             if (_player != null)
             {
@@ -315,8 +317,8 @@ namespace Coldfall.Presentation
                 _player.Illnesses.RestoreSavedState(false, null);
                 _player.Bite.RestoreSavedState(false, false, 0, 0f, 0f, 0, AntifungalCourseState.NotStarted, AntifungalFailureReason.None, 0f, 0f, 0, 0, false);
 
-                var spawnXZ = new float2(-53f, -183f); // Inside Mill Row spawn shelter house
-                var spawnY = ValleyTopologyAndLandmarks.SampleTerrainHeight(spawnXZ.x, spawnXZ.y) + 1.05f;
+                var spawnXZ = new float2(-54.6f, -187.8f); // Inside Mill Row spawn shelter facing the warm fireplace
+                var spawnY = ValleyTopologyAndLandmarks.SampleTerrainHeight(spawnXZ.x, spawnXZ.y) + 0.15f;
                 if (_player.TryGetComponent<CharacterController>(out var cc))
                 {
                     cc.enabled = false;
@@ -324,6 +326,12 @@ namespace Coldfall.Presentation
                     cc.enabled = true;
                 }
 
+                if (_player.TryGetComponent<FirstPersonController>(out var fpc))
+                {
+                    fpc.SetLookAngles(-86f, 4f);
+                }
+
+                _player.RefreshSurroundingsImmediate();
                 _lastPlayerPosition = _player.transform.position;
                 Streamer.FlushInitialBootstrapRing(new float3(spawnXZ.x, spawnY, spawnXZ.y), ValleyBuildingsCatalog.AllBuildings);
             }
@@ -331,7 +339,7 @@ namespace Coldfall.Presentation
             ApplySeasonVisuals(dayOverride: 1);
         }
 
-        public void SyncInventoryGarmentsToPlayer()
+        public void SyncInventoryGarmentsToPlayer(bool pullWetnessFromPlayer = true)
         {
             if (_player == null)
             {
@@ -344,20 +352,23 @@ namespace Coldfall.Presentation
                 return;
             }
 
-            // Copy wetness updates from thermal simulation back onto worn ItemInstances, then refresh list.
-            foreach (var kv in Inventory.WornSlots)
+            if (pullWetnessFromPlayer)
             {
-                if (kv.Value.Spec.IsContainer)
+                // Copy wetness updates from thermal simulation back onto worn ItemInstances, then refresh list.
+                foreach (var kv in Inventory.WornSlots)
                 {
-                    continue;
-                }
-
-                for (var i = 0; i < targetList.Count; i++)
-                {
-                    if (targetList[i].Slot == kv.Key)
+                    if (kv.Value.Spec.IsContainer)
                     {
-                        kv.Value.SyncFromGarment(targetList[i]);
-                        break;
+                        continue;
+                    }
+
+                    for (var i = 0; i < targetList.Count; i++)
+                    {
+                        if (targetList[i].Slot == kv.Key)
+                        {
+                            kv.Value.SyncFromGarment(targetList[i]);
+                            break;
+                        }
                     }
                 }
             }
@@ -711,7 +722,8 @@ namespace Coldfall.Presentation
                     cc.enabled = true;
                 }
 
-                SyncInventoryGarmentsToPlayer();
+                SyncInventoryGarmentsToPlayer(pullWetnessFromPlayer: false);
+                _player.RefreshSurroundingsImmediate();
             }
 
             ApplySeasonVisuals();

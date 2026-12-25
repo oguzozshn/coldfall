@@ -189,6 +189,12 @@ namespace Coldfall.Player
             _clock = null;
         }
 
+        /// <summary>Refreshes indoor/outdoor ambient air, wind, and radiant heat immediately (e.g., right after spawn or load).</summary>
+        public void RefreshSurroundingsImmediate()
+        {
+            ReadSurroundings();
+        }
+
         /// <summary>
         /// Resolves the character's surroundings. Indoors the air comes from the room's own
         /// diffused temperature and the wind is gone; outdoors both come from the weather.

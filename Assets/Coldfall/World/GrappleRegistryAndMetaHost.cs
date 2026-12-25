@@ -123,7 +123,9 @@ namespace Coldfall.World
                 }
 
                 var dirFlat = new Vector3(delta.x, 0f, delta.z);
-                if (dirFlat.sqrMagnitude > 0.04f && Vector3.Dot(fwdFlat, dirFlat.normalized) < minDot)
+                var distSq = delta.sqrMagnitude;
+                // Close-range proximity awareness (2.8 m): walking right up behind or beside a zombie alerts it.
+                if (distSq > 2.8f * 2.8f && dirFlat.sqrMagnitude > 0.04f && Vector3.Dot(fwdFlat, dirFlat.normalized) < minDot)
                 {
                     continue;
                 }
@@ -132,7 +134,7 @@ namespace Coldfall.World
                 if (Physics.Linecast(eyePos, chest, out var hit, ~0, QueryTriggerInteraction.Ignore))
                 {
                     var hitDistSq = (hit.point - eyePos).sqrMagnitude;
-                    if (hitDistSq < delta.sqrMagnitude - 0.35f)
+                    if (hitDistSq < distSq - 0.55f)
                     {
                         continue;
                     }

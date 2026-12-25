@@ -298,7 +298,7 @@ namespace Coldfall.Editor.Setup
             var hearthPos = pos + new Vector3(-3.8f, 0.05f, -2.5f);
             PlacePackProp(house.transform, "Assets/Art/Packs/Nature/campfire_stones.fbx", hearthPos, 0f, 0.32f, concrete, concrete);
             PlacePackProp(house.transform, "Assets/Art/Packs/Nature/campfire_logs.fbx", hearthPos + Vector3.up * 0.05f, 18f, 0.28f, wood, wood);
-            PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/kitchenStove.fbx", pos + new Vector3(-4.2f, 0.05f, -4.4f), 90f, 0.92f, metal, metal);
+            PlacePackProp(house.transform, "Assets/Art/Packs/Furniture/kitchenStove.fbx", pos + new Vector3(-3.3f, 0.05f, -4.6f), 90f, 0.92f, metal, metal);
             CreateLitHeatSource(
                 "MillRow_Fireplace",
                 pos + new Vector3(-3.8f, 0.45f, -2.5f),
@@ -328,7 +328,7 @@ namespace Coldfall.Editor.Setup
                 containersRoot, "Assets/Art/Prefabs/Valley/Prop_Workbench.prefab",
                 pos + new Vector3(-4.0f, 0.05f, 3.6f),
                 "mill_row_shelter_pantry", "Pantry & Work Table", "mill_row", 3.0f, true, false, false,
-                new[] { "canned_soup", "rolled_oats", "cooking_pot", "claw_hammer", "wood_plank", "box_of_nails", "dry_firewood" });
+                new[] { "canned_soup", "rolled_oats", "cooking_pot", "claw_hammer", "wood_plank", "box_of_nails", "dry_firewood", "pump_shotgun", "shotgun_shells", "shotgun_shells", "shotgun_shells", "shotgun_shells" });
 
             PlaceWorldContainer(
                 containersRoot, "Assets/Art/Prefabs/Valley/Prop_RainBarrel.prefab",

@@ -1,3 +1,4 @@
+using System;
 using Coldfall.Sim;
 using UnityEngine;
 
@@ -10,6 +11,7 @@ namespace Coldfall.World
         ZombieKill = 2,
         Shove = 3,
         WallClip = 4,
+        ShotMiss = 5,
     }
 
     /// <summary>
@@ -30,11 +32,17 @@ namespace Coldfall.World
         public static float Charge01 { get; set; }
         public static float LastPlayerDamageTime { get; private set; } = -10f;
         public static float LastPlayerDamageAmount { get; private set; }
+        public static event Action OnZombieKilled;
 
         public static void ReportPlayerDamaged(float amount)
         {
             LastPlayerDamageTime = Time.unscaledTime;
             LastPlayerDamageAmount = amount;
+        }
+
+        public static void ReportZombieKilled()
+        {
+            OnZombieKilled?.Invoke();
         }
 
         public static void ReportHit(ZombieHitZone zone, float damage, float hp01, bool killed)
@@ -67,6 +75,15 @@ namespace Coldfall.World
             LastDamage = 0f;
             ShowTargetHpBar = false;
             LastLabel = "BLOCKED (WALL)";
+        }
+
+        public static void ReportShotMiss()
+        {
+            LastKind = CombatFeedbackKind.ShotMiss;
+            LastEventTime = Time.unscaledTime;
+            LastDamage = 0f;
+            ShowTargetHpBar = false;
+            LastLabel = string.Empty;
         }
 
         public static void Reset()

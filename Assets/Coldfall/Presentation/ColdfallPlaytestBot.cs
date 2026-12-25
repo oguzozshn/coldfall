@@ -265,10 +265,19 @@ namespace Coldfall.Presentation
                     yield return null;
                 }
 
+                var ownedShotgunBeforeLoot = switcher != null && switcher.OwnsSlot(3);
                 var looted = false;
                 if (cont.IsSearched && cont.Items.Count > 0)
                 {
                     looted = cont.TryTake(cont.Items[0], session.Inventory, count: 1, allowOverload: true);
+                    for (var i = cont.Items.Count - 1; i >= 0; i--)
+                    {
+                        var id = cont.Items[i].DefinitionId;
+                        if (id == "pump_shotgun" || id == "shotgun_shells")
+                        {
+                            cont.TryTake(cont.Items[i], session.Inventory, count: cont.Items[i].StackCount, allowOverload: true);
+                        }
+                    }
                     session.OnboardingSearchedContainer = true;
                 }
 
@@ -276,7 +285,7 @@ namespace Coldfall.Presentation
                 Record(
                     "ContainerLoot",
                     cont.IsSearched && looted && afterCount >= beforeCount ? "PASS" : "WARN",
-                    $"Container='{cont.DisplayName}', stuck={contStuck}, searched={cont.IsSearched}, looted={looted}, weight={beforeWeight:F2}->{session.Inventory.TotalWeightKg:F2}kg, items={beforeCount}->{afterCount}");
+                    $"Container='{cont.DisplayName}', stuck={contStuck}, searched={cont.IsSearched}, looted={looted}, ghostShotgunBeforeLoot={ownedShotgunBeforeLoot}, weight={beforeWeight:F2}->{session.Inventory.TotalWeightKg:F2}kg, items={beforeCount}->{afterCount}");
                 yield return Capture("04_container_looted.png");
             }
             else
@@ -330,7 +339,7 @@ namespace Coldfall.Presentation
                     var shellsAfter = combat.ShotgunShellsRemaining;
                     Record(
                         "ShotgunFire",
-                        shellsAfter == shellsBefore - 1 ? "PASS" : "FAIL",
+                        shellsAfter == shellsBefore - 1 && session.Inventory.CountById("shotgun_shells") == invShellsBefore - 1 ? "PASS" : "FAIL",
                         $"Shells {shellsBefore}->{shellsAfter}, invShells={invShellsBefore}->{session.Inventory.CountById("shotgun_shells")}");
                 }
 
@@ -384,7 +393,7 @@ namespace Coldfall.Presentation
                 var dmgTimeBefore = CombatFeedbackState.LastPlayerDamageTime;
                 var hitWait = 0f;
                 var damaged = false;
-                while (hitWait < 5.5f)
+                while (hitWait < 7.5f)
                 {
                     AimCameraAt(player, fpsCtrl, zombie.transform.position + Vector3.up * 1.15f);
                     if (Vector3.Distance(player.transform.position, zombie.transform.position) > 1.45f)
@@ -564,8 +573,7 @@ namespace Coldfall.Presentation
             pitch = Mathf.Clamp(pitch, -80f, 80f);
 
             player.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-            SetPrivateField(fpsCtrl, "_yaw", yaw);
-            SetPrivateField(fpsCtrl, "_pitch", pitch);
+            fpsCtrl.SetLookAngles(yaw, pitch);
         }
 
         private static void Teleport(SurvivalCharacter player, FirstPersonController fpsCtrl, Vector3 target)

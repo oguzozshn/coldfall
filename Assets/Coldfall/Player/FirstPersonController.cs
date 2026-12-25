@@ -117,6 +117,18 @@ namespace Coldfall.Player
         /// Replaces the input source. Called by tests and by whatever owns input routing; if
         /// nothing calls it, the controller falls back to keyboard and mouse.
         /// </summary>
+        /// <summary>Sets look orientation explicitly (used on run spawn/load and automated testing).</summary>
+        public void SetLookAngles(float yawDegrees, float pitchDegrees = 0f)
+        {
+            _yaw = yawDegrees;
+            _pitch = Mathf.Clamp(pitchDegrees, minPitch, maxPitch);
+            transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
+            _previousPhysicsPosition = transform.position;
+            _currentPhysicsPosition = transform.position;
+            _viewPunch = Vector2.zero;
+            _viewPunchVelocity = Vector2.zero;
+        }
+
         public void SetInput(IPlayerInput input)
         {
             _input = input;

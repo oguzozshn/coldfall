@@ -46,6 +46,8 @@ namespace Coldfall.Presentation
         private PaperMapGlyph _selectedMapGlyph = PaperMapGlyph.Shelter;
         private Vector2 _invLeftScroll;
         private Vector2 _invRightScroll;
+        private Vector2 _craftScroll;
+        private Vector2 _clothingScroll;
         private Vector2 _pauseScroll;
 
         private Texture2D _texBgDark;
@@ -265,14 +267,12 @@ namespace Coldfall.Presentation
 
             if (kb.gKey.wasPressedThisFrame && !UiInputGate.GameplayBlocked)
             {
-                session.Inventory.DropPack();
-                session.SyncInventoryGarmentsToPlayer();
-                session.ShowToast("Pack dropped");
+                DropPlayerPack(session);
             }
 
             if (kb.f5Key.wasPressedThisFrame)
             {
-                session.SaveNow("Quick saved (F5)");
+                session.SaveNow(ColdfallLocale.T("Hızlı kaydedildi (F5)", "Quick saved (F5)"));
             }
 
             if (kb.eKey.wasPressedThisFrame && !UiInputGate.GameplayBlocked)
@@ -359,6 +359,8 @@ namespace Coldfall.Presentation
             var warmColor = new Color(warmRgb.x, warmRgb.y, warmRgb.z, 1f);
             var dangerColor = new Color(dangerRgb.x, dangerRgb.y, dangerRgb.z, 1f);
 
+            var anyPanelOpen = _inventoryOpen || _clothingOpen || _mapOpen || _pauseMenuOpen || _traitSelectOpen || _controlsOpen;
+
             if (!UiInputGate.GameplayBlocked)
             {
                 DrawPlayerDamageFlash();
@@ -367,14 +369,14 @@ namespace Coldfall.Presentation
                 DrawContextualPromptAndWorldActionRing();
             }
 
-            if (_showMinimalHud || access.NumericStatusReadout)
+            if (!anyPanelOpen && (_showMinimalHud || access.NumericStatusReadout))
             {
                 DrawObjectiveAndClockStrip(session);
                 DrawBottomLeftVitalsHud(warmColor, dangerColor);
                 DrawWeaponQuickBar(warmColor);
             }
 
-            if (_player.Bite.IsInfected && !_biteModalDismissed)
+            if (_player.Bite.IsInfected && !_biteModalDismissed && !_pauseMenuOpen && !_inventoryOpen && !_clothingOpen && !_mapOpen)
             {
                 DrawUnmissableBiteNotification();
             }
@@ -630,21 +632,29 @@ namespace Coldfall.Presentation
             var active = switcher != null ? switcher.ActiveSlot : 0;
             var shells = switcher != null ? switcher.ShotgunShells : 0;
 
-            const float slotW = 86f;
+            const float slotW = 116f;
             const float gap = 6f;
             var totalW = slotW * 4f + gap * 3f;
             var sx = (Screen.width - totalW) * 0.5f;
-            var sy = Screen.height - 46f;
+            var sy = Screen.height - 48f;
 
             for (var i = 0; i < 4; i++)
             {
-                var r = new Rect(sx + i * (slotW + gap), sy, slotW, 32f);
+                var r = new Rect(sx + i * (slotW + gap), sy, slotW, 34f);
                 var isSel = i == active;
+                var owned = switcher == null || switcher.OwnsSlot(i);
                 DrawBorderedPanel(r, isSel ? _texCard : _texBgDark, isSel ? _texAccent : _texBorder);
                 var txt = i == 3
                     ? $"[{i + 1}] {ColdfallLocale.WeaponName(i)} ({shells})"
                     : $"[{i + 1}] {ColdfallLocale.WeaponName(i)}";
+                var prevC = GUI.color;
+                if (!owned && !isSel)
+                {
+                    GUI.color = new Color(1f, 1f, 1f, 0.42f);
+                }
+
                 GUI.Label(r, txt, _stCenter);
+                GUI.color = prevC;
             }
         }
 
@@ -766,7 +776,7 @@ namespace Coldfall.Presentation
                         GUI.color = new Color(0.88f, 0.54f, 0.18f, 1f);
                         GUI.DrawTexture(new Rect(pr.x + 2f, pr.y + 2f, (pr.width - 4f) * pct, pr.height - 4f), _texWhite);
                         GUI.color = prev;
-                        GUI.Label(pr, $"Searching {(int)(pct * 100f)}%", _stCenter);
+                        GUI.Label(pr, ColdfallLocale.T($"Aranıyor {(int)(pct * 100f)}%", $"Searching {(int)(pct * 100f)}%"), _stCenter);
                     }
                 }
             }
@@ -785,7 +795,7 @@ namespace Coldfall.Presentation
 
             if (!string.IsNullOrEmpty(prompt))
             {
-                var r = new Rect(Screen.width * 0.5f - 230f, Screen.height - 76f, 460f, 30f);
+                var r = new Rect(Screen.width * 0.5f - 240f, Screen.height - 94f, 480f, 32f);
                 DrawBorderedPanel(r, _texBgDark, _texAccent);
                 GUI.Label(r, prompt, _stCenter);
             }
@@ -799,8 +809,8 @@ namespace Coldfall.Presentation
             var panelRect = new Rect(pad, 58f, Screen.width - pad * 2f, Screen.height - 110f);
             DrawBorderedPanel(panelRect, _texPanel, _texBorder);
 
-            GUI.Label(new Rect(panelRect.x + 18f, panelRect.y + 12f, 340f, 26f), "INVENTORY & CRAFTING", _stHeader);
-            if (GUI.Button(new Rect(panelRect.xMax - 134f, panelRect.y + 10f, 118f, 28f), "CLOSE [Tab]", _stBtnPrimary))
+            GUI.Label(new Rect(panelRect.x + 18f, panelRect.y + 12f, 340f, 26f), ColdfallLocale.T("ENVANTER & ÜRETİM", "INVENTORY & CRAFTING"), _stHeader);
+            if (GUI.Button(new Rect(panelRect.xMax - 134f, panelRect.y + 10f, 118f, 28f), ColdfallLocale.T("KAPAT [Tab]", "CLOSE [Tab]"), _stBtnPrimary))
             {
                 CloseSubPanels(session);
                 return;
@@ -813,13 +823,19 @@ namespace Coldfall.Presentation
 
             GUILayout.BeginArea(new Rect(contentRect.x, contentRect.y, leftW, contentRect.height));
             var enc = inv.Encumbrance;
-            var wtPct = Mathf.Clamp01(inv.TotalWeightKg / Mathf.Max(0.1f, inv.CapacityKg));
-            GUILayout.Label($"CARRIED: {inv.TotalWeightKg.ToString("F2", invCulture)} / {inv.CapacityKg.ToString("F1", invCulture)} kg  ({enc.Band})", _stHeader);
+            var rawWtPct = inv.TotalWeightKg / Mathf.Max(0.1f, inv.CapacityKg);
+            var isOverloaded = rawWtPct > 1f;
+            var wtPct = Mathf.Clamp01(rawWtPct);
+            GUILayout.Label(
+                ColdfallLocale.T(
+                    $"TAŞINAN: {inv.TotalWeightKg.ToString("F2", invCulture)} / {inv.CapacityKg.ToString("F1", invCulture)} kg  ({enc.Band})",
+                    $"CARRIED: {inv.TotalWeightKg.ToString("F2", invCulture)} / {inv.CapacityKg.ToString("F1", invCulture)} kg  ({enc.Band})"),
+                _stHeader);
 
             var wtBar = GUILayoutUtility.GetRect(leftW - 4f, 10f);
             GUI.DrawTexture(wtBar, _texCard);
             var prev = GUI.color;
-            GUI.color = wtPct > 1f ? new Color(0.8f, 0.25f, 0.2f) : new Color(0.88f, 0.54f, 0.18f);
+            GUI.color = isOverloaded ? new Color(0.84f, 0.22f, 0.18f) : new Color(0.88f, 0.54f, 0.18f);
             GUI.DrawTexture(new Rect(wtBar.x + 1f, wtBar.y + 1f, (wtBar.width - 2f) * wtPct, wtBar.height - 2f), _texWhite);
             GUI.color = prev;
 
@@ -827,8 +843,7 @@ namespace Coldfall.Presentation
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(ColdfallLocale.T("Çantayı Bırak [G]", "Drop Pack [G]"), _stBtn, GUILayout.Height(28f)))
             {
-                inv.DropPack();
-                session.SyncInventoryGarmentsToPlayer();
+                DropPlayerPack(session);
             }
 
             if (GUILayout.Button(ColdfallLocale.T("Kıyafetler [K]", "Clothing [K]"), _stBtn, GUILayout.Height(28f)))
@@ -841,7 +856,7 @@ namespace Coldfall.Presentation
             }
 
             if (inv.CountById("known_recipes_notebook") > 0
-                && GUILayout.Button(_notebookOpen ? "Hide Notebook" : "Recipes Note", _stBtn, GUILayout.Height(28f)))
+                && GUILayout.Button(_notebookOpen ? ColdfallLocale.T("Defteri Gizle", "Hide Notebook") : ColdfallLocale.T("Tarif Defteri", "Recipes Note"), _stBtn, GUILayout.Height(28f)))
             {
                 _notebookOpen = !_notebookOpen;
             }
@@ -923,7 +938,9 @@ namespace Coldfall.Presentation
                 if (c.Items.Count > 0)
                 {
                     var wouldOverload = inv.TotalWeightKg + c.TotalWeightKg > inv.CapacityKg;
-                    var moveLabel = _overloadConfirmPending ? "Confirm Overload Take All" : "Take Everything";
+                    var moveLabel = _overloadConfirmPending
+                        ? ColdfallLocale.T("Aşırı Yükle Hepsini Al (Onayla)", "Confirm Overload Take All")
+                        : ColdfallLocale.T("Hepsini Al", "Take Everything");
                     if (GUILayout.Button(moveLabel, _stBtnPrimary, GUILayout.Height(28f)))
                     {
                         if (wouldOverload && !_overloadConfirmPending)
@@ -992,14 +1009,15 @@ namespace Coldfall.Presentation
                 : InteractionContext.InHand;
             var stationTags = activeCtx == InteractionContext.AtFire ? new[] { ItemTags.HeatSource } : null;
             var contextRecipes = session.Crafting.GetAvailableInContext(activeCtx, inv, stationTags);
-            GUILayout.Label($"CRAFTING ({activeCtx})", _stHeader);
+            GUILayout.Label(ColdfallLocale.T($"ÜRETİM ({activeCtx})", $"CRAFTING ({activeCtx})"), _stHeader);
             if (contextRecipes.Count == 0)
             {
                 GUILayout.Label(ColdfallLocale.T("Mevcut eşyalarla yapılabilecek tarif yok.", "No recipes available with current items/station."), _stSmall);
             }
             else
             {
-                for (var r = 0; r < Mathf.Min(6, contextRecipes.Count); r++)
+                _craftScroll = GUILayout.BeginScrollView(_craftScroll, GUILayout.Height(Mathf.Min(180f, contentRect.height * 0.36f)));
+                for (var r = 0; r < contextRecipes.Count; r++)
                 {
                     var rec = contextRecipes[r];
                     if (GUILayout.Button(rec.DisplayName, _stBtn, GUILayout.Height(28f)))
@@ -1013,6 +1031,8 @@ namespace Coldfall.Presentation
                     }
                     GUILayout.Space(3f);
                 }
+
+                GUILayout.EndScrollView();
             }
 
             GUILayout.EndArea();
@@ -1020,16 +1040,25 @@ namespace Coldfall.Presentation
 
         private void DrawNineSlotClothing(ColdfallGameSession session)
         {
-            var rect = new Rect(90f, 68f, Screen.width - 180f, Screen.height - 136f);
+            var rect = new Rect(90f, 56f, Screen.width - 180f, Screen.height - 112f);
             DrawBorderedPanel(rect, _texPanel, _texBorder);
-            GUI.Label(new Rect(rect.x + 18f, rect.y + 12f, 420f, 24f), "CLOTHING LAYERS (9 SLOTS)", _stHeader);
-            if (GUI.Button(new Rect(rect.xMax - 126f, rect.y + 10f, 110f, 28f), "CLOSE [K]", _stBtnPrimary))
+            var totalIns = 0f;
+            foreach (var kv in session.Inventory.WornSlots)
+            {
+                totalIns += kv.Value.EffectiveInsulation;
+            }
+            GUI.Label(
+                new Rect(rect.x + 18f, rect.y + 12f, 540f, 24f),
+                ColdfallLocale.T($"KIYAFET KATMANLARI (9 YUVA) · Toplam Yalıtım {totalIns:F1}", $"CLOTHING LAYERS (9 SLOTS) · Total Insulation {totalIns:F1}"),
+                _stHeader);
+            if (GUI.Button(new Rect(rect.xMax - 126f, rect.y + 10f, 110f, 28f), ColdfallLocale.T("KAPAT [K]", "CLOSE [K]"), _stBtnPrimary))
             {
                 _clothingOpen = false;
                 return;
             }
 
             GUILayout.BeginArea(new Rect(rect.x + 18f, rect.y + 46f, rect.width - 36f, rect.height - 60f));
+            _clothingScroll = GUILayout.BeginScrollView(_clothingScroll);
             foreach (GarmentSlot slot in Enum.GetValues(typeof(GarmentSlot)))
             {
                 GUILayout.BeginHorizontal(_stCard);
@@ -1037,13 +1066,15 @@ namespace Coldfall.Presentation
                 if (session.Inventory.WornSlots.TryGetValue(slot, out var worn))
                 {
                     GUILayout.Label(
-                        $"{worn.Spec.DisplayName}  ·  Ins {worn.EffectiveInsulation:F1}  ·  Wet {(int)(worn.Wetness * 100f)}%  ·  Cond {(int)(worn.Condition * 100f)}%",
+                        ColdfallLocale.T(
+                            $"{worn.Spec.DisplayName}  ·  Yalıtım {worn.EffectiveInsulation:F1}  ·  Islaklık {(int)(worn.Wetness * 100f)}%  ·  Durum {(int)(worn.Condition * 100f)}%",
+                            $"{worn.Spec.DisplayName}  ·  Ins {worn.EffectiveInsulation:F1}  ·  Wet {(int)(worn.Wetness * 100f)}%  ·  Cond {(int)(worn.Condition * 100f)}%"),
                         _stBody);
                     if (GUILayout.Button(ColdfallLocale.T("Bilgi", "Info"), _stBtn, GUILayout.Width(52f), GUILayout.Height(24f))) _hoveredGarment = worn;
                     if (GUILayout.Button(ColdfallLocale.T("Çıkar", "Remove"), _stBtnDanger, GUILayout.Width(72f), GUILayout.Height(24f)))
                     {
                         session.Inventory.UnequipClothing(slot);
-                        session.SyncInventoryGarmentsToPlayer();
+                        session.SyncInventoryGarmentsToPlayer(pullWetnessFromPlayer: false);
                     }
                 }
                 else
@@ -1055,6 +1086,32 @@ namespace Coldfall.Presentation
                 GUILayout.Space(3f);
             }
 
+            // Let players equip unequipped clothing directly from the pack on this screen.
+            var packItems = session.Inventory.FlattenAllItems();
+            var wornSet = new HashSet<ItemInstance>(session.Inventory.WornSlots.Values);
+            var anyWearable = false;
+            for (var i = 0; i < packItems.Count; i++)
+            {
+                if (!packItems[i].Spec.IsClothing || wornSet.Contains(packItems[i])) continue;
+                if (!anyWearable)
+                {
+                    anyWearable = true;
+                    GUILayout.Space(10f);
+                    GUILayout.Label(ColdfallLocale.T("ÇANTADAKİ KIYAFETLER", "CLOTHING IN PACK"), _stHeader);
+                }
+
+                var gi = packItems[i];
+                GUILayout.BeginHorizontal(_stCard);
+                GUILayout.Label($"{gi.Spec.DisplayName}  ·  {(int)(gi.Wetness * 100f)}% · {(int)(gi.Condition * 100f)}%", _stBody);
+                if (GUILayout.Button(ColdfallLocale.T("Giy", "Wear"), _stBtnPrimary, GUILayout.Width(72f), GUILayout.Height(24f)))
+                {
+                    session.Inventory.EquipClothing(gi);
+                    session.SyncInventoryGarmentsToPlayer(pullWetnessFromPlayer: false);
+                    break;
+                }
+                GUILayout.EndHorizontal();
+            }
+
             if (_hoveredGarment != null)
             {
                 GUILayout.Space(8f);
@@ -1063,6 +1120,7 @@ namespace Coldfall.Presentation
                 GUILayout.EndVertical();
             }
 
+            GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
 
@@ -1070,8 +1128,8 @@ namespace Coldfall.Presentation
         {
             var rect = new Rect(100f, 56f, Screen.width - 200f, Screen.height - 112f);
             DrawBorderedPanel(rect, _texPanel, _texBorder);
-            GUI.Label(new Rect(rect.x + 18f, rect.y + 12f, 500f, 24f), "HALLOW COUNTY TOURIST MAP (NO GPS DOT)", _stHeader);
-            if (GUI.Button(new Rect(rect.xMax - 126f, rect.y + 10f, 110f, 28f), "CLOSE [M]", _stBtnPrimary))
+            GUI.Label(new Rect(rect.x + 18f, rect.y + 12f, 540f, 24f), ColdfallLocale.T("HALLOW VADİSİ TURİST HARİTASI (GPS YOK)", "HALLOW COUNTY TOURIST MAP (NO GPS DOT)"), _stHeader);
+            if (GUI.Button(new Rect(rect.xMax - 126f, rect.y + 10f, 110f, 28f), ColdfallLocale.T("KAPAT [M]", "CLOSE [M]"), _stBtnPrimary))
             {
                 _mapOpen = false;
                 session.PaperMap.SetHeldOpen(false);
@@ -1082,8 +1140,8 @@ namespace Coldfall.Presentation
             var hasCompass = session.Inventory.CountById("magnetic_compass") > 0;
             GUILayout.Label(
                 hasCompass
-                    ? $"Compass Bearing: {Mathf.RoundToInt(_player.transform.eulerAngles.y)} deg"
-                    : "Orient by skyline landmarks: Dam North · Lookout West · Quarry East · Ferris Wheel East-Town",
+                    ? ColdfallLocale.T($"Pusula Yönü: {Mathf.RoundToInt(_player.transform.eulerAngles.y)}°", $"Compass Bearing: {Mathf.RoundToInt(_player.transform.eulerAngles.y)} deg")
+                    : ColdfallLocale.T("Yön bulma: Baraj Kuzey · Gözetleme Kulesi Batı · Taş Ocağı Doğu · Dönme Dolap Doğu-Kasaba", "Orient by skyline landmarks: Dam North · Lookout West · Quarry East · Ferris Wheel East-Town"),
                 _stSmall);
             GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
@@ -1106,6 +1164,7 @@ namespace Coldfall.Presentation
 
             var canvas = GUILayoutUtility.GetRect(rect.width - 40f, rect.height - 132f);
             DrawBorderedPanel(canvas, _texCard, _texBorder);
+            DrawStylizedValleyMapBackdrop(canvas);
             for (var i = 0; i < ValleyTopologyAndLandmarks.Landmarks.Count; i++)
             {
                 var lm = ValleyTopologyAndLandmarks.Landmarks[i];
@@ -1179,7 +1238,7 @@ namespace Coldfall.Presentation
             if (GUILayout.Button(ColdfallLocale.T("YENİ OYUN", "NEW RUN"), _stBtn, GUILayout.Height(30f))) { _pauseMenuOpen = false; _traitSelectOpen = true; }
             if (GUILayout.Button(ColdfallLocale.T("ANA MENÜ", "MAIN MENU"), _stBtn, GUILayout.Height(30f)))
             {
-                session.SaveNow("Progress saved");
+                session.SaveNow(ColdfallLocale.T("İlerleme kaydedildi", "Progress saved"));
                 _pauseMenuOpen = false;
                 CloseSubPanels(session);
                 session.MainMenuShown = true;
@@ -1192,33 +1251,33 @@ namespace Coldfall.Presentation
 
             GUILayout.Label(ColdfallLocale.T("GÖRÜNTÜ & ERİŞİLEBİLİRLİK", "DISPLAY & ACCESSIBILITY"), _stHeader);
             _pauseScroll = GUILayout.BeginScrollView(_pauseScroll);
-            _showMinimalHud = GUILayout.Toggle(_showMinimalHud, "  Show compact vital bars & objective HUD", _stToggle);
-            a.VisualSoundIndicators = GUILayout.Toggle(a.VisualSoundIndicators, "  Visual sound directional indicators", _stToggle);
-            a.NumericStatusReadout = GUILayout.Toggle(a.NumericStatusReadout, "  Full numeric status readout mode", _stToggle);
-            a.SubtitlesForDiegeticAudio = GUILayout.Toggle(a.SubtitlesForDiegeticAudio, "  Subtitles for diegetic audio cues", _stToggle);
-            a.ColourblindSafeAccents = GUILayout.Toggle(a.ColourblindSafeAccents, "  Colourblind-safe accents", _stToggle);
-            a.CameraShake = GUILayout.Toggle(a.CameraShake, "  Camera shake", _stToggle);
-            a.TimedActionAutoComplete = GUILayout.Toggle(a.TimedActionAutoComplete, "  Timed-action auto-complete", _stToggle);
-            a.MonoAudio = GUILayout.Toggle(a.MonoAudio, "  Mono audio", _stToggle);
+            _showMinimalHud = GUILayout.Toggle(_showMinimalHud, ColdfallLocale.T("  Kompakt can/durum barlarını ve hedef şeridini göster", "  Show compact vital bars & objective HUD"), _stToggle);
+            a.VisualSoundIndicators = GUILayout.Toggle(a.VisualSoundIndicators, ColdfallLocale.T("  Görsel yönlü ses göstergeleri", "  Visual sound directional indicators"), _stToggle);
+            a.NumericStatusReadout = GUILayout.Toggle(a.NumericStatusReadout, ColdfallLocale.T("  Tam sayısal durum okuma modu", "  Full numeric status readout mode"), _stToggle);
+            a.SubtitlesForDiegeticAudio = GUILayout.Toggle(a.SubtitlesForDiegeticAudio, ColdfallLocale.T("  Çevresel sesler için altyazı", "  Subtitles for diegetic audio cues"), _stToggle);
+            a.ColourblindSafeAccents = GUILayout.Toggle(a.ColourblindSafeAccents, ColdfallLocale.T("  Renk körlüğüne uygun vurgular", "  Colourblind-safe accents"), _stToggle);
+            a.CameraShake = GUILayout.Toggle(a.CameraShake, ColdfallLocale.T("  Kamera sarsıntısı", "  Camera shake"), _stToggle);
+            a.TimedActionAutoComplete = GUILayout.Toggle(a.TimedActionAutoComplete, ColdfallLocale.T("  Süreli eylemleri otomatik tamamla", "  Timed-action auto-complete"), _stToggle);
+            a.MonoAudio = GUILayout.Toggle(a.MonoAudio, ColdfallLocale.T("  Mono ses", "  Mono audio"), _stToggle);
 
             GUILayout.Space(6f);
             GUILayout.BeginHorizontal();
-            GUILayout.Label($"Motion blur: {a.MotionBlur}", _stBody);
-            if (GUILayout.Button(a.MotionBlur == MotionBlurLevel.Low ? "Set Off" : "Set Low", _stBtn, GUILayout.Width(100f), GUILayout.Height(24f)))
+            GUILayout.Label(ColdfallLocale.T($"Hareket bulanıklığı: {(a.MotionBlur == MotionBlurLevel.Off ? "Kapalı" : "Düşük")}", $"Motion blur: {a.MotionBlur}"), _stBody);
+            if (GUILayout.Button(a.MotionBlur == MotionBlurLevel.Low ? ColdfallLocale.T("Kapat", "Set Off") : ColdfallLocale.T("Düşük Yap", "Set Low"), _stBtn, GUILayout.Width(100f), GUILayout.Height(24f)))
             {
                 a.MotionBlur = a.MotionBlur == MotionBlurLevel.Low ? MotionBlurLevel.Off : MotionBlurLevel.Low;
             }
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label($"Hold-to-press: {a.HoldToPressMode}", _stBody);
-            if (GUILayout.Button(a.HoldToPressMode == HoldInputMode.Hold ? "Toggle" : "Hold", _stBtn, GUILayout.Width(100f), GUILayout.Height(24f)))
+            GUILayout.Label(ColdfallLocale.T($"Basılı tutma modu: {(a.HoldToPressMode == HoldInputMode.Hold ? "Basılı Tut" : "Aç/Kapa")}", $"Hold-to-press: {a.HoldToPressMode}"), _stBody);
+            if (GUILayout.Button(a.HoldToPressMode == HoldInputMode.Hold ? ColdfallLocale.T("Aç/Kapa", "Toggle") : ColdfallLocale.T("Basılı Tut", "Hold"), _stBtn, GUILayout.Width(100f), GUILayout.Height(24f)))
             {
                 a.HoldToPressMode = a.HoldToPressMode == HoldInputMode.Hold ? HoldInputMode.Toggle : HoldInputMode.Hold;
             }
             GUILayout.EndHorizontal();
 
-            GUILayout.Label($"Text size: {a.TextSizePercent}%", _stBody);
+            GUILayout.Label(ColdfallLocale.T($"Yazı boyutu: %{a.TextSizePercent}", $"Text size: {a.TextSizePercent}%"), _stBody);
             a.TextSizePercent = Mathf.RoundToInt(GUILayout.HorizontalSlider(a.TextSizePercent, 75f, 200f));
             GUILayout.EndScrollView();
             GUILayout.EndArea();
@@ -1250,7 +1309,7 @@ namespace Coldfall.Presentation
                     "Sol Tık / Sağ Tık    —  Saldırı (Pompalı ateş) / İtme\n" +
                     "E (bas / basılı tut) —  Kapı aç-kapa / Dolap ara / Etkileşim\n" +
                     "Tab veya I           —  Envanter ve Üretim\n" +
-                    "K / M / C            —  Kıyafetler / Kâğıt Harita / Durum Kartı\n" +
+                    "K / M                —  Kıyafetler / Kâğıt Harita\n" +
                     "G                    —  Çantayı yere bırak\n" +
                     "F5 / Esc             —  Hızlı kayıt / Duraklat",
                     "WASD / Shift / Ctrl  —  Move / Sprint / Crouch\n" +
@@ -1259,7 +1318,7 @@ namespace Coldfall.Presentation
                     "LMB / RMB            —  Attack (Fire Shotgun) / Shove\n" +
                     "E (tap / hold)       —  Open-Close door / Search cabinet / Interact\n" +
                     "Tab or I             —  Inventory & Crafting\n" +
-                    "K / M / C            —  Clothing / Paper Map / Condition Card\n" +
+                    "K / M                —  Clothing / Paper Map\n" +
                     "G                    —  Drop backpack\n" +
                     "F5 / Esc             —  Quick save / Pause"),
                 _stSmall);
@@ -1362,10 +1421,73 @@ namespace Coldfall.Presentation
             if (GUILayout.Button(ColdfallLocale.T("YENİ OYUN BAŞLAT", "START NEW RUN"), _stBtnPrimary, GUILayout.Height(38f)))
             {
                 _traitSelectOpen = true;
-                session.StartNewRun(session.Proficiencies.Trait);
             }
 
             GUILayout.EndArea();
+        }
+
+        private void DropPlayerPack(ColdfallGameSession session)
+        {
+            var dropped = session.Inventory.DropPack();
+            if (dropped != null && _player != null)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                go.name = "DroppedBackpack";
+                go.transform.position = _player.transform.position + _player.transform.forward * 0.9f + Vector3.up * 0.2f;
+                go.transform.localScale = new Vector3(0.45f, 0.35f, 0.30f);
+                var wc = go.AddComponent<WorldContainerComponent>();
+                wc.BindRuntimeContainer(dropped);
+                session.SyncInventoryGarmentsToPlayer(pullWetnessFromPlayer: false);
+                session.ShowToast(ColdfallLocale.T("Çanta yere bırakıldı", "Pack dropped"));
+            }
+            else
+            {
+                session.ShowToast(ColdfallLocale.T("Bırakılacak sırt çantası yok", "No backpack to drop"));
+            }
+        }
+
+        private void DrawStylizedValleyMapBackdrop(Rect canvas)
+        {
+            var prev = GUI.color;
+
+            // Subtle topographic grid lines
+            GUI.color = new Color(0.32f, 0.38f, 0.44f, 0.25f);
+            for (var i = 1; i < 6; i++)
+            {
+                var gx = canvas.x + canvas.width * (i / 6f);
+                var gy = canvas.y + canvas.height * (i / 6f);
+                GUI.DrawTexture(new Rect(gx, canvas.y + 4f, 1f, canvas.height - 8f), _texWhite);
+                GUI.DrawTexture(new Rect(canvas.x + 4f, gy, canvas.width - 8f, 1f), _texWhite);
+            }
+
+            // Reservoir behind Hallow Dam (north)
+            var damUV = WorldToMapCanvas(new float2(0f, 520f), canvas);
+            GUI.color = new Color(0.22f, 0.38f, 0.50f, 0.55f);
+            GUI.DrawTexture(new Rect(damUV.x - 95f, canvas.y + 6f, 190f, Mathf.Max(26f, damUV.y - canvas.y)), _texWhite);
+
+            // State Highway (N-S)
+            var roadN = WorldToMapCanvas(new float2(0f, 560f), canvas);
+            var roadS = WorldToMapCanvas(new float2(0f, -680f), canvas);
+            GUI.color = new Color(0.62f, 0.56f, 0.44f, 0.65f);
+            GUI.DrawTexture(new Rect(roadN.x - 2f, roadN.y, 4f, Mathf.Max(10f, roadS.y - roadN.y)), _texWhite);
+
+            // Cross Street & Mill Row (E-W town avenues)
+            var crossW = WorldToMapCanvas(new float2(-360f, -20f), canvas);
+            var crossE = WorldToMapCanvas(new float2(360f, -20f), canvas);
+            GUI.DrawTexture(new Rect(crossW.x, crossW.y - 2f, Mathf.Max(10f, crossE.x - crossW.x), 3f), _texWhite);
+
+            var millW = WorldToMapCanvas(new float2(-240f, -185f), canvas);
+            var millE = WorldToMapCanvas(new float2(240f, -185f), canvas);
+            GUI.DrawTexture(new Rect(millW.x, millW.y - 1.5f, Mathf.Max(10f, millE.x - millW.x), 2.5f), _texWhite);
+
+            // Cardinal compass markers inside map
+            GUI.color = new Color(0.88f, 0.58f, 0.24f, 0.85f);
+            GUI.Label(new Rect(canvas.x + canvas.width * 0.5f - 12f, canvas.y + 6f, 24f, 18f), "K/N", _stCenter);
+            GUI.Label(new Rect(canvas.x + canvas.width * 0.5f - 12f, canvas.yMax - 22f, 24f, 18f), "G/S", _stCenter);
+            GUI.Label(new Rect(canvas.x + 8f, canvas.y + canvas.height * 0.5f - 9f, 28f, 18f), "B/W", _stCenter);
+            GUI.Label(new Rect(canvas.xMax - 36f, canvas.y + canvas.height * 0.5f - 9f, 28f, 18f), "D/E", _stCenter);
+
+            GUI.color = prev;
         }
 
         private void DrawBorderedPanel(Rect r, Texture2D fill, Texture2D border)

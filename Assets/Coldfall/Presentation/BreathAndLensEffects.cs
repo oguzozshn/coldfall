@@ -116,12 +116,13 @@ namespace Coldfall.Presentation
 
         private void OnGUI()
         {
-            if (_droplets == null || _lensWetness <= 0.02f)
+            // Never draw wet lens droplets over menus or inside dry shelter overlays.
+            if (Coldfall.World.UiInputGate.GameplayBlocked || character == null || character.IsIndoors || _droplets == null || _lensWetness <= 0.02f)
             {
                 return;
             }
 
-            GUI.color = new Color(1f, 1f, 1f, _lensWetness * 0.5f);
+            GUI.color = new Color(1f, 1f, 1f, _lensWetness * 0.16f);
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _droplets, ScaleMode.StretchToFill);
             GUI.color = Color.white;
         }
