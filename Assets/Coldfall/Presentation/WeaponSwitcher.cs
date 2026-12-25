@@ -153,14 +153,29 @@ namespace Coldfall.Presentation
                         activeTransform.localPosition = new Vector3(0.22f, -0.20f, 0.42f);
                         activeTransform.localRotation = Quaternion.Euler(1.5f, 176.5f, 0f);
                     }
+                    else if (index == 1)
+                    {
+                        // Hatchet: heavier, longer reach, slower overhead chop.
+                        melee.ConfigureWeaponProfile(
+                            activeTransform, 1.35f, 0.66f, 1.05f, 1.22f, 1.30f,
+                            new Vector3(0.30f, -0.28f, 0.42f), new Vector3(14f, -18f, 8f),
+                            new Vector3(0.40f, 0.06f, 0.22f), new Vector3(-42f, 22f, 18f));
+                    }
+                    else if (index == 2)
+                    {
+                        // Kitchen Knife: nimble close-range fast slash.
+                        melee.ConfigureWeaponProfile(
+                            activeTransform, 0.78f, 0.40f, 0.42f, 0.68f, 0.62f,
+                            new Vector3(0.24f, -0.22f, 0.34f), new Vector3(6f, -24f, -4f),
+                            new Vector3(0.36f, -0.14f, 0.22f), new Vector3(-16f, 32f, 12f));
+                    }
                     else
                     {
-                        melee.SetActiveWeapon(activeTransform, index switch
-                        {
-                            1 => 1.25f, // Hatchet
-                            2 => 0.75f, // Kitchen knife (fast)
-                            _ => 1.00f, // Crowbar
-                        });
+                        // Crowbar: balanced mid-range pry & swing.
+                        melee.ConfigureWeaponProfile(
+                            activeTransform, 1.00f, 0.56f, 0.78f, 1.00f, 1.00f,
+                            new Vector3(0.28f, -0.26f, 0.42f), new Vector3(12f, -16f, 6f),
+                            new Vector3(0.42f, -0.12f, 0.20f), new Vector3(-28f, 38f, 24f));
                     }
                 }
             }

@@ -43,6 +43,91 @@ namespace Coldfall.World
             if (startLit)
             {
                 Fire.Light();
+                if (room != null)
+                {
+                    room.HeatInput = Fire.RoomPower;
+                }
+            }
+            EnsureRuntimeFlameVisual();
+        }
+
+        private GameObject _runtimeFlameGo;
+        private Material _runtimeFlameMat;
+
+        private void EnsureRuntimeFlameVisual()
+        {
+            if (!Application.isPlaying || kind == HeatSourceKind.ElectricHeater || _runtimeFlameGo != null)
+            {
+                return;
+            }
+
+            var shader = Shader.Find("Coldfall/SoftMistParticle");
+            if (shader == null)
+            {
+                return;
+            }
+
+            _runtimeFlameGo = new GameObject("RuntimeFireFlames");
+            _runtimeFlameGo.transform.SetParent(transform, false);
+            _runtimeFlameGo.transform.localPosition = new Vector3(0f, -0.22f, 0f);
+            _runtimeFlameGo.hideFlags = HideFlags.DontSave;
+
+            var ps = _runtimeFlameGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.90f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.55f, 1.35f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.24f, 0.46f);
+            main.startColor = new Color(0.96f, 0.56f, 0.16f, 0.85f);
+            main.maxParticles = 40;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            var emission = ps.emission;
+            emission.rateOverTime = startLit ? 22f : 0f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 18f;
+            shape.radius = 0.22f;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1.0f, 0.78f, 0.30f), 0f),
+                    new GradientColorKey(new Color(0.90f, 0.40f, 0.10f), 0.55f),
+                    new GradientColorKey(new Color(0.28f, 0.24f, 0.22f), 1f),
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0f, 0f),
+                    new GradientAlphaKey(0.9f, 0.18f),
+                    new GradientAlphaKey(0f, 1f),
+                });
+            col.color = grad;
+
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.85f, 1f, 0.15f));
+
+            var renderer = _runtimeFlameGo.GetComponent<ParticleSystemRenderer>();
+            _runtimeFlameMat = new Material(shader) { hideFlags = HideFlags.DontSave };
+            _runtimeFlameMat.SetColor("_BaseColor", new Color(1f, 0.62f, 0.22f, 0.90f));
+            renderer.sharedMaterial = _runtimeFlameMat;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (startLit) ps.Play();
+        }
+
+        private void OnDestroy()
+        {
+            if (_runtimeFlameMat != null)
+            {
+                Destroy(_runtimeFlameMat);
+                _runtimeFlameMat = null;
             }
         }
 
@@ -88,10 +173,11 @@ namespace Coldfall.World
             // Radiant heat does not pass through walls. Crediting it only inside the fire's own
             // room is crude compared with the occlusion docs/03, 3.3 asks for, but it is correct
             // where it matters: standing outside a wall from a stove must feel nothing.
-            if (room != null)
+            var thermal = ThermalWorld.Current;
+            if (room != null && thermal != null && thermal.RoomAt(point) != room)
             {
-                var thermal = ThermalWorld.Current;
-                if (thermal != null && thermal.RoomAt(point) != room)
+                // Still credit heat when player stands very close to the fire inside a slightly offset floor/wall edge.
+                if (Vector3.Distance(transform.position, point) > 2.2f)
                 {
                     return 0f;
                 }

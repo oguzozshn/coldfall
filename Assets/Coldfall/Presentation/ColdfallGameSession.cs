@@ -714,12 +714,26 @@ namespace Coldfall.Presentation
                 _player.Needs.Set(character.Needs.Calories, character.Needs.HydrationPercent, character.Needs.FatiguePercent);
                 _player.Core.SetCelsius(character.CoreTemp.Celsius);
                 _player.Stamina.Set(character.Stamina.Current);
+                if (character.Body != null)
+                {
+                    _player.Body.RestoreSavedState(
+                        character.Body.Blood,
+                        character.Body.BacterialInfection,
+                        character.Body.OnAntibiotics,
+                        character.Body.OnPainkillers,
+                        character.Body.Wounds);
+                }
 
                 if (_player.TryGetComponent<CharacterController>(out var cc))
                 {
                     cc.enabled = false;
                     _player.transform.position = (Vector3)character.Position;
                     cc.enabled = true;
+                }
+
+                if (_player.TryGetComponent<FirstPersonController>(out var fpc))
+                {
+                    fpc.SetLookAngles(character.YawDegrees, 0f);
                 }
 
                 SyncInventoryGarmentsToPlayer(pullWetnessFromPlayer: false);
@@ -781,6 +795,12 @@ namespace Coldfall.Presentation
                 character.Needs.Set(_player.Needs.Calories, _player.Needs.HydrationPercent, _player.Needs.FatiguePercent);
                 character.CoreTemp.SetCelsius(_player.Core.Celsius);
                 character.Stamina.Set(_player.Stamina.Current);
+                character.Body.RestoreSavedState(
+                    _player.Body.Blood,
+                    _player.Body.BacterialInfection,
+                    _player.Body.OnAntibiotics,
+                    _player.Body.OnPainkillers,
+                    _player.Body.Wounds);
             }
         }
 

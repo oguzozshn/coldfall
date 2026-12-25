@@ -643,6 +643,11 @@ namespace Coldfall.Editor.Setup
                 new float2(28f, -35f),   new float2(-46f, 32f),   new float2(-14f, 82f),
                 new float2(46f, 68f),    new float2(175f, 34f),   new float2(186f, 58f),
                 new float2(-455f, 132f), new float2(-484f, 156f), new float2(-522f, 118f),
+                // Denser Pacific Northwest backdrop directly visible outside Mill Row's shelter doorway:
+                new float2(-68f, -206f), new float2(-58f, -212f), new float2(-46f, -218f),
+                new float2(-76f, -218f), new float2(-35f, -214f), new float2(-84f, -198f),
+                new float2(-74f, -190f), new float2(-32f, -196f), new float2(-24f, -208f),
+                new float2(-62f, -228f), new float2(-48f, -234f), new float2(-36f, -228f),
             };
             for (var tt = 0; tt < townTreeSpots.Length; tt++)
             {
@@ -677,10 +682,10 @@ namespace Coldfall.Editor.Setup
             PlacePackProp(forestRoot, "Assets/Art/Packs/Nature/stump_old.fbx", TerrainPos(-63f, -181f), 45f, 0.65f, bark, wood);
             PlacePackProp(forestRoot, "Assets/Art/Packs/Street/lanternGlass.fbx", TerrainPos(-53.2f, -191.4f), 0f, 0.36f, metal, metal);
 
-            for (var t = 0; t < 110; t++)
+            for (var t = 0; t < 240; t++)
             {
                 var angle = t * 2.39996f;
-                var radius = 95f + (t * 5.4f);
+                var radius = 62f + (t * 2.65f);
                 var tx = Mathf.Cos(angle) * radius;
                 var tz = Mathf.Sin(angle) * radius;
                 if (Mathf.Abs(tx) > 700f || Mathf.Abs(tz) > 700f)
@@ -917,9 +922,11 @@ namespace Coldfall.Editor.Setup
             bc.size = size;
 
             var vol = go.AddComponent<ThermalVolumeComponent>();
+            // Pad vertical extent downward so feet resting on floor/terrain (y + 0.15 m) are always enclosed.
+            vol.Configure(new Vector3(size.x, size.y + 1.0f, size.z), insulation, 0f, 0f, 15f);
             var so = new SerializedObject(vol);
             SetPropFloat(so, "insulation", insulation);
-            SetPropFloat(so, "startingCelsius", 15f);
+            SetPropFloat(so, "startCelsius", 15f);
             so.ApplyModifiedPropertiesWithoutUndo();
             return vol;
         }

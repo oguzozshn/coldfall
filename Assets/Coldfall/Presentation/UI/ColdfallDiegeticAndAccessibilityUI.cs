@@ -1414,7 +1414,18 @@ namespace Coldfall.Presentation
             GUILayout.Space(8f);
             if (session.LastDeathSummary != null)
             {
-                GUILayout.Label(session.LastDeathSummary.FormatForensicSummary(), _stBody);
+                var s = session.LastDeathSummary;
+                var foods = s.LastThreeFoodsEaten.Count == 0 ? ColdfallLocale.T("hiçbir şey", "nothing") : string.Join(", ", s.LastThreeFoodsEaten);
+                var deathTxt = ColdfallLocale.T(
+                    $"Hayatta kalınan gün: {s.DaysSurvived}\n" +
+                    $"Kat edilen mesafe: {(s.DistanceTravelledMetres / 1000f):F2} km\n" +
+                    $"Öldürülen zombi: {s.ZombiesKilled}\n" +
+                    $"En düşük vücut ısısı: {s.LowestCoreCelsius:F1} °C\n" +
+                    $"Islak geçirilen süre: {s.HoursSpentWet:F1} sa\n" +
+                    $"Ölüm nedeni: {s.CauseOfDeath}\n" +
+                    $"Son yenilen: {foods}",
+                    s.FormatForensicSummary());
+                GUILayout.Label(deathTxt, _stBody);
             }
 
             GUILayout.FlexibleSpace();

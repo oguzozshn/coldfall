@@ -113,7 +113,11 @@ namespace Coldfall.Player
         private float _shoveCooldownRemaining;
         private float _committedCharge;
         private float _damageMultiplier = 1f;
+        private float _swingSpeedScale = 1f;
+        private float _recoveryScale = 1f;
         private float _hitstopRemaining;
+        private bool _hitstopActive;
+        private float _savedTimeScale = 1f;
         private Vector3 _previousHilt;
         private Vector3 _previousTip;
         private bool _hasPreviousBlade;
@@ -144,6 +148,36 @@ namespace Coldfall.Player
         }
 
         /// <summary>Switches the active held 3D weapon transform and melee damage multiplier.</summary>
+        /// <summary>Switches the active held 3D weapon transform and full combat feel profile.</summary>
+        public void ConfigureWeaponProfile(
+            Transform newWeapon,
+            float damageMultiplier,
+            float tipReach,
+            float chargeSeconds,
+            float swingSpeedScale,
+            float recoveryScale,
+            Vector3 restPos,
+            Vector3 restRot,
+            Vector3 chargePos,
+            Vector3 chargeRot)
+        {
+            if (newWeapon == null) return;
+            weapon = newWeapon;
+            _damageMultiplier = Mathf.Clamp(damageMultiplier, 0.2f, 3f);
+            bladeTip = new Vector3(0f, 0f, Mathf.Clamp(tipReach, 0.28f, 0.95f));
+            fullChargeTime = Mathf.Clamp(chargeSeconds, 0.25f, 1.5f);
+            _swingSpeedScale = Mathf.Clamp(swingSpeedScale, 0.5f, 1.8f);
+            _recoveryScale = Mathf.Clamp(recoveryScale, 0.45f, 1.8f);
+            restPosition = restPos;
+            restEuler = restRot;
+            chargedPosition = chargePos;
+            chargedEuler = chargeRot;
+            if (_state == SwingState.Ready)
+            {
+                ApplyPose(0f);
+            }
+        }
+
         public void SetActiveWeapon(Transform newWeapon, float damageMultiplier)
         {
             if (newWeapon == null)
@@ -256,6 +290,11 @@ namespace Coldfall.Player
             if (_hitstopRemaining > 0f)
             {
                 _hitstopRemaining -= Time.unscaledDeltaTime;
+                if (_hitstopRemaining <= 0f && _hitstopActive)
+                {
+                    Time.timeScale = _savedTimeScale;
+                    _hitstopActive = false;
+                }
                 return;
             }
 
@@ -356,7 +395,7 @@ namespace Coldfall.Player
             }
 
             _committedCharge = Mathf.Max(minimumCharge, _charge) * staminaScale;
-            _swingDuration = Mathf.Lerp(swingTimeAtMinCharge, swingTimeAtFullCharge, _committedCharge);
+            _swingDuration = Mathf.Lerp(swingTimeAtMinCharge, swingTimeAtFullCharge, _committedCharge) * _swingSpeedScale;
             _swingElapsed = 0f;
             _charge = 0f;
             _hasPreviousBlade = false;
@@ -475,6 +514,12 @@ namespace Coldfall.Player
                     var point = collider.ClosestPoint(tip);
                     target.ReceiveHit(_committedCharge * _damageMultiplier, point);
                     _hitstopRemaining = 0.042f;
+                    if (!_hitstopActive && Time.timeScale > 0.2f)
+                    {
+                        _savedTimeScale = Time.timeScale;
+                        Time.timeScale = 0.08f;
+                        _hitstopActive = true;
+                    }
                     SpawnBloodBurst(point);
                     if (_audio != null)
                     {
@@ -509,9 +554,18 @@ namespace Coldfall.Player
 
         private void EndSwing(float recovery)
         {
-            _recoveryRemaining = recovery;
+            _recoveryRemaining = recovery * _recoveryScale;
             _hasPreviousBlade = false;
             _state = SwingState.Recovering;
+        }
+
+        private void OnDisable()
+        {
+            if (_hitstopActive)
+            {
+                Time.timeScale = _savedTimeScale;
+                _hitstopActive = false;
+            }
         }
 
         private void UpdatePose()

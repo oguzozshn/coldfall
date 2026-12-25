@@ -58,40 +58,44 @@ namespace Coldfall.Presentation
             var samples = SampleRate * 2;
             var data = new float[samples];
             var seed = (uint)(4001 + (int)variant * 97);
+            var lp = 0f;
+            var phase = 0f;
 
             for (var i = 0; i < samples; i++)
             {
                 var t = i / (float)SampleRate;
                 var n = NextSigned(ref seed);
+                var crossfade = Mathf.Sin(t / 2f * Mathf.PI); // seamless loop envelope
 
                 float sample;
                 switch (variant)
                 {
                     case ZombieVariantKind.Crawler:
-                        // Continuous close-to-ground scraping drag + fast shallow breath.
-                        var scrapeMod = 0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 1.45f * t);
-                        sample = n * 0.38f * scrapeMod;
+                        lp = lp * 0.90f + n * 0.10f;
+                        var scrape = 0.45f + 0.55f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(2f * Mathf.PI * 1.15f * t)), 3f);
+                        sample = lp * 0.75f * scrape;
                         break;
                     case ZombieVariantKind.Fresh:
-                        // Faster step transients + rasping dry vocal cord tone.
-                        var stepPulse = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(2f * Mathf.PI * 2.2f * t)), 12f);
-                        var rasp = Mathf.Sin(2f * Mathf.PI * 310f * t) * 0.25f;
-                        sample = n * 0.35f * stepPulse + (rasp + n * 0.12f) * 0.5f;
+                        lp = lp * 0.86f + n * 0.14f;
+                        phase += (125f + 22f * Mathf.Sin(2f * Mathf.PI * 1.8f * t)) / SampleRate * Mathf.PI * 2f;
+                        var exhale = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(2f * Mathf.PI * 0.9f * t)), 2f);
+                        sample = (lp * 0.65f + Mathf.Sin(phase) * 0.18f) * exhale;
                         break;
                     case ZombieVariantKind.Bloated:
-                        // Heavy wet thud + unmistakable low 68 Hz internal gurgle & pressure note.
-                        var gurgle = Mathf.Sin(2f * Mathf.PI * (64f + 14f * Mathf.Sin(2f * Mathf.PI * 3.1f * t)) * t) * 0.55f;
-                        var heavyStep = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(2f * Mathf.PI * 0.95f * t)), 14f) * n * 0.45f;
-                        sample = gurgle + heavyStep;
+                        lp = lp * 0.93f + n * 0.07f;
+                        phase += (58f + 12f * Mathf.Sin(2f * Mathf.PI * 2.4f * t)) / SampleRate * Mathf.PI * 2f;
+                        var swell = 0.45f + 0.55f * Mathf.Sin(2f * Mathf.PI * 0.5f * t);
+                        sample = (Mathf.Sin(phase) * 0.34f + lp * 0.55f) * swell;
                         break;
-                    default: // Walker
-                        var drag = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(2f * Mathf.PI * 1.3f * t)), 8f) * n * 0.40f;
-                        var wetBreath = Mathf.Sin(2f * Mathf.PI * 180f * t) * 0.15f * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 0.5f * t));
-                        sample = drag + wetBreath;
+                    default: // Walker: low chesty filtered groan + soft shuffled drag
+                        lp = lp * 0.91f + n * 0.09f;
+                        phase += (86f + 14f * Mathf.Sin(2f * Mathf.PI * 1.1f * t)) / SampleRate * Mathf.PI * 2f;
+                        var breathe = 0.35f + 0.65f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(2f * Mathf.PI * 0.5f * t)), 2f);
+                        sample = (Mathf.Sin(phase) * 0.18f + lp * 0.62f) * breathe;
                         break;
                 }
 
-                data[i] = Mathf.Clamp(sample, -0.9f, 0.9f);
+                data[i] = Mathf.Clamp(sample * (0.65f + 0.35f * crossfade), -0.82f, 0.82f);
             }
 
             clip = AudioClip.Create(key, samples, 1, SampleRate, stream: false);
@@ -132,16 +136,29 @@ namespace Coldfall.Presentation
             const string key = "fire_crackle_loop";
             if (Cache.TryGetValue(key, out var clip) && clip != null) return clip;
 
-            var samples = SampleRate * 3;
+            var samples = SampleRate * 4;
             var data = new float[samples];
             var seed = 5519u;
             var low = 0f;
+            var mid = 0f;
+            var popEnv = 0f;
+            var nextPopSamples = 3200;
             for (var i = 0; i < samples; i++)
             {
                 var n = NextSigned(ref seed);
-                low = low * 0.94f + n * 0.06f; // warm hearth rumble
-                var pop = Mathf.Abs(n) > 0.992f ? n * 0.85f : 0f; // crisp wood spark pops
-                data[i] = Mathf.Clamp(low * 1.4f + pop, -0.9f, 0.9f);
+                low = low * 0.965f + n * 0.035f; // warm hearth draft rumble
+                mid = mid * 0.88f + n * 0.12f;
+
+                // Natural sparse wood-snap crackles (~3-5/sec) instead of harsh white-noise clicks.
+                if (--nextPopSamples <= 0)
+                {
+                    popEnv = 0.55f + Mathf.Abs(NextSigned(ref seed)) * 0.45f;
+                    nextPopSamples = 3600 + (int)(Mathf.Abs(NextSigned(ref seed)) * 7800f);
+                }
+
+                var snap = popEnv * (mid - low) * 1.45f;
+                popEnv *= 0.985f;
+                data[i] = Mathf.Clamp(low * 1.25f + snap, -0.82f, 0.82f);
             }
 
             clip = AudioClip.Create(key, samples, 1, SampleRate, stream: false);

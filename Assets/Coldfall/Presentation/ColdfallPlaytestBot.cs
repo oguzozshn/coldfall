@@ -354,10 +354,11 @@ namespace Coldfall.Presentation
                 // Simulate realistic scavenging upgrade (hiking pack) so the bot can test carrying & firing the 3.4 kg shotgun.
                 var hikingPack = ItemCatalog.Instantiate("hiking_pack");
                 var equippedPack = hikingPack != null && session.Inventory.EquipPackOrBag(hikingPack);
+                var hasAnyPack = session.Inventory.EquippedBackpack != null || session.Inventory.CarriedBag != null;
                 Record("05_LootEconomy", "EquipHikingPack",
-                    equippedPack && session.Inventory.CarriedBag != null ? "PASS" : "FAIL",
+                    equippedPack && hasAnyPack ? "PASS" : "FAIL",
                     "MEDIUM",
-                    $"equipped={equippedPack}, newCapacity={session.Inventory.CapacityKg:F1}kg");
+                    $"equipped={equippedPack}, backSlot={(session.Inventory.EquippedBackpack != null ? session.Inventory.EquippedBackpack.DefinitionId : "<null>")}, carriedBag={(session.Inventory.CarriedBag != null ? session.Inventory.CarriedBag.DefinitionId : "<null>")}, newCapacity={session.Inventory.CapacityKg:F1}kg");
 
                 var cont = pantry.Container;
                 var wBefore = session.Inventory.TotalWeightKg;
@@ -481,16 +482,26 @@ namespace Coldfall.Presentation
             if (zombie != null)
             {
                 var origDist = Vector3.Distance(player.transform.position, zombie.transform.position);
-                if (origDist > 5.0f)
+                if (origDist > 5.0f || Physics.CheckSphere(zombie.transform.position, 1.0f, ~0, QueryTriggerInteraction.Ignore))
                 {
                     Record("08_CombatAI", "EncounterSetup", "INFO", "NONE",
-                        $"Nearest live zombie was {origDist:F1}m away; repositioned bot to 3.0m in front for deterministic combat test.");
-                    var fwd = zombie.transform.forward;
-                    fwd.y = 0f;
-                    if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
-                    var tp = zombie.transform.position + fwd.normalized * 3.0f;
-                    tp.y = ValleyTopologyAndLandmarks.SampleTerrainHeight(tp.x, tp.z) + 0.15f;
-                    Teleport(player, fpsCtrl, tp);
+                        $"Nearest live zombie was {origDist:F1}m away; placed combat test cleanly on open street facing player head-on.");
+                    var zOpen = new Vector3(10f, 0f, -155f);
+                    zOpen.y = ValleyTopologyAndLandmarks.SampleTerrainHeight(zOpen.x, zOpen.z) + 0.05f;
+                    var pOpen = new Vector3(10f, 0f, -151.8f);
+                    pOpen.y = ValleyTopologyAndLandmarks.SampleTerrainHeight(pOpen.x, pOpen.z) + 0.15f;
+                    if (zombie.TryGetComponent<CharacterController>(out var zcc))
+                    {
+                        zcc.enabled = false;
+                        zombie.transform.position = zOpen;
+                        zombie.transform.rotation = Quaternion.Euler(0f, 0f, 0f);
+                        zcc.enabled = true;
+                    }
+                    else
+                    {
+                        zombie.transform.SetPositionAndRotation(zOpen, Quaternion.Euler(0f, 0f, 0f));
+                    }
+                    Teleport(player, fpsCtrl, pOpen);
                 }
 
                 yield return WaitFrames(4);
@@ -613,7 +624,7 @@ namespace Coldfall.Presentation
 
             // Suite 11: Real Backpack Drop World Persistence
             BeginStep();
-            var hadPack = session.Inventory.CarriedBag != null;
+            var hadPack = session.Inventory.EquippedBackpack != null || session.Inventory.CarriedBag != null;
             var containersBefore = WorldContainerComponent.Active.Count;
             if (ui != null && hadPack)
             {
@@ -625,10 +636,11 @@ namespace Coldfall.Presentation
             }
             yield return WaitFrames(3);
             var containersAfter = WorldContainerComponent.Active.Count;
+            var packCleared = session.Inventory.EquippedBackpack == null && session.Inventory.CarriedBag == null;
             Record("11_DropPack", "SpawnsWorldBackpack",
-                hadPack && containersAfter == containersBefore + 1 && session.Inventory.CarriedBag == null ? "PASS" : "FAIL",
+                hadPack && containersAfter == containersBefore + 1 && packCleared ? "PASS" : "FAIL",
                 "HIGH",
-                $"hadPack={hadPack}, containers {containersBefore}->{containersAfter}, carriedBagAfter={(session.Inventory.CarriedBag != null ? session.Inventory.CarriedBag.DefinitionId : "<null>")}");
+                $"hadPack={hadPack}, containers {containersBefore}->{containersAfter}, packCleared={packCleared}");
 
             // Suite 12: UI Overlay Sweep + 150% Text-Scale Stress
             BeginStep();
