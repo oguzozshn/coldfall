@@ -203,14 +203,24 @@ namespace Coldfall.Player
                 return;
             }
 
-            if (_input.ReleaseCursorPressed)
+            var wasLocked = Cursor.lockState == CursorLockMode.Locked;
+
+            // Clicking back into the gameplay viewport always re-captures the mouse cursor cleanly.
+            if (!wasLocked)
             {
-                CaptureCursor(Cursor.lockState != CursorLockMode.Locked);
+                var mouse = UnityEngine.InputSystem.Mouse.current;
+                if (mouse != null && (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame))
+                {
+                    CaptureCursor(true);
+                }
+            }
+            else if (_input.ReleaseCursorPressed)
+            {
+                CaptureCursor(false);
             }
 
-            // Looking only while captured, so clicking back into the window does not snap the
-            // view by the distance the cursor travelled outside it.
-            var look = Cursor.lockState == CursorLockMode.Locked ? _input.Look : Vector2.zero;
+            // Looking only while previously captured, so clicking back into the window never snaps the view.
+            var look = wasLocked ? _input.Look : Vector2.zero;
             _yaw += look.x;
             _pitch = Mathf.Clamp(_pitch - look.y, minPitch, maxPitch);
 

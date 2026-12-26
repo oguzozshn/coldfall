@@ -40,6 +40,7 @@ namespace Coldfall.Presentation
         private bool _overloadConfirmPending;
         private bool _biteModalDismissed;
         private bool _showMinimalHud = true;
+        private bool _wasBlocking;
 
         private ItemInstance _examinedItem;
         private ItemInstance _hoveredGarment;
@@ -133,6 +134,13 @@ namespace Coldfall.Presentation
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
             }
+            else if (_wasBlocking && !anyBlocking)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+
+            _wasBlocking = anyBlocking;
 
             if (_player.Bite.HasUnacknowledgedBiteNotification)
             {

@@ -70,7 +70,9 @@ namespace Coldfall.Player.Input
 
         public bool ShovePressed => Mouse.current?.rightButton.wasPressedThisFrame ?? false;
 
-        public bool ReleaseCursorPressed => Keyboard.current?.escapeKey.wasPressedThisFrame ?? false;
+        // Escape is owned by the Pause/Menu UI (ColdfallDiegeticAndAccessibilityUI);
+        // clicking back into gameplay automatically re-locks the cursor.
+        public bool ReleaseCursorPressed => false;
 
         private static float Axis(bool positive, bool negative)
         {
